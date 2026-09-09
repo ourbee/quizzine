@@ -14,6 +14,12 @@ import { PhoneQuestion, ShareCard, FileCheck, ExamPalette, ReportTable } from "@
  * white, dark, slate, white, blue — so they separate by field rather than by
  * yet another bordered card. Only things that are genuinely cards get a
  * border; the feature list is hairlines and the steps are a rule.
+ *
+ * On width: the shell is max-w-7xl and every prose block is capped near
+ * max-w-xl. Those two numbers belong together. A narrower shell left a wide
+ * screen showing more gutter than page, which is what reads as empty; a wider
+ * shell with the old max-w-md paragraphs would have made each spotlight row a
+ * short line of type beside a hole. Raise one and you have to raise the other.
  */
 
 const STEPS: [string, string][] = [
@@ -111,7 +117,7 @@ export default function Home() {
   return (
     <main className="w-full">
       <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-3">
           <Logo size={28} />
           <Link
             href="/teacher"
@@ -124,7 +130,7 @@ export default function Home() {
 
       {/* 1 · Hero */}
       <section className="overflow-hidden border-b border-slate-200 bg-white">
-        <div className="mx-auto grid max-w-6xl items-center gap-10 px-6 py-12 lg:grid-cols-[1.15fr_0.85fr] lg:py-16">
+        <div className="mx-auto grid max-w-7xl items-center gap-10 px-6 py-10 lg:grid-cols-[1.2fr_0.8fr] lg:py-12">
           <div>
             <h1 className="text-[1.875rem] leading-[1.05] font-bold tracking-tight text-slate-900 sm:text-5xl">
               Set the paper, or let AI.
@@ -135,12 +141,12 @@ export default function Home() {
                 A report per student.
               </span>
             </h1>
-            <p className="mt-5 max-w-lg text-lg leading-relaxed text-slate-600">
+            <p className="mt-5 max-w-2xl text-lg leading-relaxed text-slate-600">
               MCQs, several-correct and essay answers. Timers, shuffled papers, an exam-hall interface, group work,
               peer review, and papers that adapt as each student goes. Marks land on submission — with an AI reviewer
               for the writing, and a report and item analysis for every name on the roll.
             </p>
-            <div className="mt-7 flex flex-wrap items-center gap-3">
+            <div className="mt-6 flex flex-wrap items-center gap-3">
               <Link
                 href="/teacher"
                 className="rounded-lg bg-blue-700 px-6 py-3 font-semibold text-white shadow-sm transition hover:bg-blue-800"
@@ -171,7 +177,7 @@ export default function Home() {
 
       {/* 2 · Four steps */}
       <section id="how" className="scroll-mt-16 border-b border-slate-200">
-        <div className="mx-auto max-w-6xl px-6 py-7">
+        <div className="mx-auto max-w-7xl px-6 py-6">
           <ol className="grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
             {STEPS.map(([title, body], i) => (
               <li key={title} className="flex gap-3">
@@ -188,14 +194,14 @@ export default function Home() {
 
       {/* 3 · Three spotlights */}
       <section className="border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-6xl space-y-10 px-6 py-12">
+        <div className="mx-auto max-w-7xl space-y-9 px-6 py-10">
           <div className="grid items-center gap-8 md:grid-cols-2">
             <div>
               <Eyebrow>Setting it</Eyebrow>
               <h2 className="mt-4 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
                 Let the AI write it. You still hold the pen.
               </h2>
-              <p className="mt-3 max-w-md leading-relaxed text-slate-600">
+              <p className="mt-3 max-w-xl leading-relaxed text-slate-600">
                 Copy Quizzine&apos;s prompt into any chatbot, or hand it the Excel template that briefs the model for
                 you. What comes back is a file you read and correct before a single student sees it — and every row is
                 checked on upload, with mistakes named line by line.
@@ -210,7 +216,7 @@ export default function Home() {
               <h2 className="mt-4 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
                 Any phone in the room becomes the answer sheet.
               </h2>
-              <p className="mt-4 max-w-md leading-relaxed text-slate-600">
+              <p className="mt-4 max-w-xl leading-relaxed text-slate-600">
                 Answers are saved on the device as they are typed, so a closed tab or a flat battery costs nobody their
                 attempt. Shuffle the order per student, set a timer — or switch on the exam interface, with the palette
                 and the marked-for-review flags they will meet in a real competitive exam.
@@ -227,7 +233,7 @@ export default function Home() {
               <h2 className="mt-4 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
                 The marking ends when the quiz does.
               </h2>
-              <p className="mt-4 max-w-md leading-relaxed text-slate-600">
+              <p className="mt-4 max-w-xl leading-relaxed text-slate-600">
                 Objective questions score themselves the moment a student submits. Written answers arrive on a marking
                 screen with your rubric beside them, and peer review can hand the first pass to the class. A term of
                 quizzes then folds into one table, under bands you set yourself.
@@ -240,7 +246,7 @@ export default function Home() {
 
       {/* 4 · Four kinds of paper */}
       <section className="bg-slate-900">
-        <div className="mx-auto max-w-6xl px-6 py-12">
+        <div className="mx-auto max-w-7xl px-6 py-10">
           <div className="flex items-center gap-3">
             <LogoMark size={26} />
             <p className="text-xs font-bold tracking-[0.18em] text-blue-300 uppercase">Four kinds of paper</p>
@@ -248,7 +254,7 @@ export default function Home() {
           <h2 className="mt-4 max-w-2xl text-2xl font-bold tracking-tight text-white sm:text-3xl">
             Not every task is a test — Quizzine handles the rest of them too.
           </h2>
-          <dl className="mt-7 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
+          <dl className="mt-6 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
             {MODES.map(([title, body]) => (
               <div key={title} className="border-t border-slate-700 pt-4">
                 <dt className="font-semibold text-white">{title}</dt>
@@ -261,9 +267,9 @@ export default function Home() {
 
       {/* 5 · Everything else */}
       <section className="border-b border-slate-200">
-        <div className="mx-auto max-w-6xl px-6 py-12">
+        <div className="mx-auto max-w-7xl px-6 py-10">
           <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Everything else it does</h2>
-          <div className="mt-7 grid gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-6 grid gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
             {LISTS.map((list) => (
               <div key={list.title}>
                 <h3 className="text-sm font-bold tracking-wide text-blue-700 uppercase">{list.title}</h3>
@@ -278,7 +284,7 @@ export default function Home() {
             ))}
           </div>
 
-          <details className="group mt-7 rounded-xl border border-slate-200 bg-white">
+          <details className="group mt-8 rounded-xl border border-slate-200 bg-white">
             <summary className="cursor-pointer list-none px-5 py-4 text-sm font-semibold text-slate-900 [&::-webkit-details-marker]:hidden">
               <span className="text-blue-700 group-open:hidden">+ </span>
               <span className="hidden text-blue-700 group-open:inline">− </span>
@@ -298,7 +304,7 @@ export default function Home() {
 
       {/* 6 · Questions teachers ask */}
       <section className="border-b border-slate-200 bg-white">
-        <div className="mx-auto grid max-w-6xl gap-8 px-6 py-12 lg:grid-cols-[0.72fr_1.28fr]">
+        <div className="mx-auto grid max-w-7xl gap-8 px-6 py-10 lg:grid-cols-[0.42fr_1.58fr] lg:gap-12">
           <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Questions teachers ask</h2>
           <dl className="grid gap-x-8 gap-y-6 border-t border-slate-200 pt-6 sm:grid-cols-2">
             {FAQS.map(([q, a]) => (
@@ -313,14 +319,14 @@ export default function Home() {
 
       {/* 7 · Close */}
       <section className="bg-gradient-to-br from-blue-700 to-indigo-700">
-        <div className="mx-auto max-w-6xl px-6 py-12 text-center">
+        <div className="mx-auto max-w-7xl px-6 py-11 text-center">
           <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">Your next quiz is a file away.</h2>
           <p className="mx-auto mt-3 max-w-md text-blue-100">
             Sign in with Google — or the passcode — and set your first paper in a few minutes.
           </p>
           <Link
             href="/teacher"
-            className="mt-7 inline-block rounded-lg bg-white px-7 py-3 font-semibold text-blue-700 shadow-sm transition hover:bg-blue-50"
+            className="mt-6 inline-block rounded-lg bg-white px-7 py-3 font-semibold text-blue-700 shadow-sm transition hover:bg-blue-50"
           >
             Open the teacher dashboard
           </Link>
