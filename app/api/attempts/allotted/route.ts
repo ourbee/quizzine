@@ -9,9 +9,11 @@ import { isGraded } from "@/lib/questions";
 import type { Question } from "@/lib/types";
 
 /**
- * A reload mid-attempt on an allotted test: the student's hand comes back from
- * the server, keyed by their attempt, so a cleared browser does not end the
- * attempt — the same recovery an adaptive paper gets from the stage route.
+ * A reload mid-attempt on an allotted test or a lucky draw: the student's hand
+ * comes back from the server, keyed by their attempt, so a cleared browser does
+ * not end the attempt — the same recovery an adaptive paper gets from the stage
+ * route. (A cleared browser on a draw is caught earlier still: the start route
+ * finds the roll's existing hand rather than drawing a second one.)
  * Nothing here reveals anyone else's question: the attempt id is the ticket,
  * and it names exactly one hand.
  */

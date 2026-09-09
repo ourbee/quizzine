@@ -31,6 +31,13 @@ export interface HelpEntry {
 }
 
 export const HELP = {
+  luckyPerStudent: {
+    title: "Questions drawn per student",
+    body:
+      "How many questions one student takes out of the pool when they enter the draw. Each of them is different — nobody is dealt the same question twice — so the pool has to hold at least this many, and comfortably more if the draw is to feel like one. Quizzine hands out the least-drawn question first, so the pool empties before any question comes round again.",
+    example:
+      "e.g. a pool of 30 with 2 drawn each: the first fifteen students between them clear the pool, and the sixteenth starts it over.",
+  },
   examMode: {
     title: "Exam Interface mode",
     body:

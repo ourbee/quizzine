@@ -11,6 +11,7 @@ import { genId, slugify } from "@/lib/normalize";
 import { correctKeysOf, isGraded } from "@/lib/questions";
 import { normalizePeerConfig } from "@/lib/peer";
 import { bandCriteria, normalizeRubricConfig } from "@/lib/rubric";
+import { luckyProblems, normalizeLuckyConfig } from "@/lib/lucky";
 import { normalizeMstConfig } from "@/lib/mst";
 import { buildVocabulary, canonicalizeBatch, findPreset, preferredSpellings, presetTags, countTags } from "@/lib/tags";
 import type { Question, QuizSettings } from "@/lib/types";
@@ -80,11 +81,26 @@ export async function POST(req: NextRequest) {
   if (allotMode && body.settings?.gradingMode === "peer") {
     return NextResponse.json({ error: "An allotted test cannot be peer-reviewed." }, { status: 400 });
   }
-  const groupMode = !allotMode && !!body.settings?.groupMode;
+  /*
+   * A lucky draw hands out its own questions too, so it is ruled out by the
+   * same things, for the same reasons — and by allot mode itself, since a
+   * question cannot be both dealt from a roster and drawn at the door.
+   */
+  const luckyMode = !allotMode && !!body.settings?.luckyMode;
+  if (luckyMode && body.settings?.gradingMode === "peer") {
+    return NextResponse.json({ error: "A lucky draw cannot be peer-reviewed — a reviewer would meet a question they never drew." }, { status: 400 });
+  }
+  const lucky = luckyMode ? normalizeLuckyConfig(body.settings?.lucky) : undefined;
+  if (lucky) {
+    const problems = luckyProblems(lucky, questions);
+    if (problems.length) return NextResponse.json({ error: problems[0] }, { status: 400 });
+  }
+  const dealt = allotMode || luckyMode;
+  const groupMode = !dealt && !!body.settings?.groupMode;
   const groupMin = groupMode ? Math.min(50, Math.max(1, Math.floor(Number(body.settings?.groupMin)) || 1)) : undefined;
   const groupMax = groupMode ? Math.min(50, Math.max(groupMin ?? 1, Math.floor(Number(body.settings?.groupMax)) || groupMin || 1)) : undefined;
   const examMode = !!body.settings?.examMode;
-  const mstMode = !allotMode && !!body.settings?.mstMode;
+  const mstMode = !dealt && !!body.settings?.mstMode;
   // The exam interface lets a student roam the paper by its palette, which the
   // per-question timer exists to forbid. Exam mode wins; the teacher form offers
   // the same two timers it leaves standing.
@@ -133,6 +149,8 @@ export async function POST(req: NextRequest) {
     groupMin,
     groupMax,
     allotMode: allotMode || undefined,
+    luckyMode: luckyMode || undefined,
+    lucky,
   };
   /*
    * Tag hygiene at the door: an incoming tag that matches one the teacher

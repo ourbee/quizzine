@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { q } from "@/lib/db";
 import { normalizeAllotment } from "@/lib/allot";
+import { dealsOwnQuestions, normalizeLuckyConfig } from "@/lib/lucky";
 import { normalizeMstConfig } from "@/lib/mst";
 import { isGraded, isSurvey, maxPoints } from "@/lib/questions";
 import type { Question, QuizSettings } from "@/lib/types";
@@ -45,6 +46,13 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ slug: stri
   const allot = settings.allotMode
     ? normalizeAllotment((quiz as unknown as { allotment?: unknown }).allotment)
     : null;
+  // A lucky draw holds its pool back for the same reason, and for one more: a
+  // student who could read the pool would know what everyone else might draw,
+  // and the draw would stop being a draw. How MANY questions are in it is safe
+  // to say, and the draw screen is better for saying it — a lottery with an
+  // unstated number of tickets is a worse lottery.
+  const lucky = settings.luckyMode ? normalizeLuckyConfig(settings.lucky) : null;
+  const dealt = dealsOwnQuestions(settings);
   // Whether a question is scored is safe to reveal; which option is right is not.
   const sanitized = questions.map((qn) => ({
     id: qn.id,
@@ -81,16 +89,18 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ slug: stri
       pasteGuard: !!settings.pasteGuard,
       hardWordLimit: !!settings.hardWordLimit,
     },
-    questionCount:
-      settings.allotMode
+    questionCount: lucky
+      ? lucky.perStudent
+      : settings.allotMode
         ? (allot?.perStudent ?? 1)
         : mst
           ? Math.min(questions.length, mst.stages * mst.perStage)
           : questions.length,
-    totalPoints: mst || settings.allotMode ? undefined : maxPoints(questions),
+    totalPoints: mst || dealt ? undefined : maxPoints(questions),
     mst: mst ? { stages: mst.stages, perStage: mst.perStage } : undefined,
     allotted: settings.allotMode ? true : undefined,
     allotSemester: allot?.semester,
+    lucky: lucky ? { perStudent: lucky.perStudent, poolSize: questions.length } : undefined,
     survey: settings.gradingMode === "survey" || isSurvey(questions),
     peerReview: settings.gradingMode === "peer",
     // Nothing is marked as the student answers; the teacher marks against the
@@ -100,6 +110,6 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ slug: stri
     rubricMode: settings.gradingMode === "rubric",
     phase,
     closed,
-    questions: closed || mst || settings.allotMode ? [] : sanitized,
+    questions: closed || mst || dealt ? [] : sanitized,
   });
 }

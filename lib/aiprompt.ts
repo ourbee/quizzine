@@ -44,6 +44,28 @@ export const QUALITY_RULES = `1. Every "mcq" must have exactly one defensible co
 9. MediaURL is optional: a public image, audio file, or YouTube link relevant to the question.
 10. Passage is optional material the student reads BEFORE answering — a poem, an extract, a paragraph of theory, or a sample response to imitate. PassageTitle heads it ("Sample response", "Read this first", "The passage"). Leave both empty unless I ask for material or my source material only makes sense if quoted to the student. To put ONE passage in front of SEVERAL questions, repeat the identical Passage and PassageTitle text on every one of those rows, keeping them next to each other — the app shows repeated material once, above the whole run. Do not paraphrase it differently on each row or it will be shown again each time.`;
 
+/**
+ * How a brief that names two numbers ("30 questions, 3 quizzes") turns into a
+ * workbook, and what each quiz is called.
+ *
+ * Both numbers exist in the teacher's head; only one of them survives the trip
+ * through a model unless it is told what the other one means. Left to itself a
+ * model reads "3 quizzes" as decoration and returns a single sheet of thirty —
+ * which the app then builds as one quiz, because one sheet is one quiz. The
+ * title rule is here for the same reason: a workbook of sheets called "Quiz 1"
+ * becomes a dashboard of quizzes called "Quiz 1", and nothing in the app can
+ * recover what they were about.
+ */
+export const MULTI_QUIZ = `1. Two numbers mean a SPLIT, not a total to repeat. "Make 30 questions, 3 quizzes" is THREE quizzes of TEN questions each, in ONE workbook — never one sheet of thirty, and never three separate files.
+2. Divide the questions equally between the quizzes unless I have said otherwise. Where the number does not divide evenly, give the spare question(s) to the earlier quizzes and say in one line how you split them.
+3. If I name a number of quizzes but no total, ask in step 1 how many questions each should hold. If I name a total but no number of quizzes, it is one quiz.
+4. ONE QUIZ PER SHEET, with the same header row on every sheet. The app builds one quiz per sheet, so two quizzes on one sheet arrive as one muddled quiz, and one quiz spread over two sheets arrives as two half quizzes.
+5. EVERY QUIZ NEEDS A REAL TITLE — one that names the text or the topic it covers, so I can tell my quizzes apart in a list months from now. Write it as: the text or topic, then a colon and the aspect covered, then the quiz number in brackets.
+   - R. K. Narayan's Out of Business: Plot (Quiz 1)
+   - Yeats' The Second Coming: Figures of Speech (Quiz 2)
+   Where the quizzes are not divided by aspect, the text or topic and the number is enough — "Postcolonial theory (Quiz 3)". Where there is only one quiz, drop the bracketed number. Never leave a quiz called "Quiz 1", "Sheet1", "Untitled" or "Questions".
+6. Put that full title in the QuizTitle column, on the FIRST row of each sheet, and leave it empty on the rows below. The sheet name cannot carry it: a spreadsheet allows only 31 characters in a sheet name and forbids the characters : \\ / ? * [ ]. Name the sheet a short form the tabs can show — "Out of Business Q1" — and let QuizTitle hold the real one. If I asked for CSV rather than a workbook, give one CSV per quiz, each with its own QuizTitle column filled in on the first row.`;
+
 /** The spreadsheet's columns, one line each. */
 export const COLUMN_GUIDE = `- Question — the question text. Required. A row with no Question is ignored.
 - Type — one of the types listed above. Leave blank and it is treated as "mcq".
@@ -56,10 +78,12 @@ export const COLUMN_GUIDE = `- Question — the question text. Required. A row w
 - MediaURL — optional public image, audio or YouTube link.
 - Passage / PassageTitle — optional material the student reads before answering; see rule 10 below.
 - ModelAnswer — required on "short" and "essay", empty everywhere else. (On a choice question this column is the same field as general feedback for a correct answer, so leave it empty and use FeedbackA..D instead.)
-- WordLimit — a whole number of words, on "short" and "essay" only. Empty elsewhere.`;
+- WordLimit — a whole number of words, on "short" and "essay" only. Empty elsewhere.
+- QuizTitle — the title of the quiz this sheet holds, on the FIRST row only. See SEVERAL QUIZZES below for how to write one. Leave it empty on every other row.
+- QuizDescription — optional, first row only: a line or two shown to students before they start.`;
 
 /** The header row itself, in the one order the parser expects. */
-export const COLUMN_ROW = `Question | Type | OptionA | OptionB | OptionC | OptionD | CorrectAnswer | FeedbackA | FeedbackB | FeedbackC | FeedbackD | Points | Tags | Difficulty | MediaURL | Passage | PassageTitle | ModelAnswer | WordLimit`;
+export const COLUMN_ROW = `Question | Type | OptionA | OptionB | OptionC | OptionD | CorrectAnswer | FeedbackA | FeedbackB | FeedbackC | FeedbackD | Points | Tags | Difficulty | MediaURL | Passage | PassageTitle | ModelAnswer | WordLimit | QuizTitle | QuizDescription`;
 
 export const AI_PROMPT = `You are helping me, a teacher, build a quiz file for the Quizzine app. This happens in TWO steps. Do not skip step 1.
 
@@ -85,7 +109,7 @@ DEFAULTS — apply these silently, never ask about them:
 - Output format: FORMAT A, an Excel/CSV table. Only use another format if I explicitly name one.
 - Points per question: 1
 - Options per choice question: four
-- Number of quizzes: 1
+- Number of quizzes: 1 — unless my brief names a number, in which case see SEVERAL QUIZZES IN ONE FILE below
 - Language: British English
 
 MY BRIEF (anything I leave blank or vague is something to ask about in step 1):
@@ -99,7 +123,7 @@ MY BRIEF (anything I leave blank or vague is something to ask about in step 1):
 - Tag vocabulary: [leave blank to use the list below, or name your own dimensions]
 - Difficulty spread: [leave blank for an even spread across 1-5]
 - Output format: [leave blank for Excel/CSV. Otherwise: B = JSON, C = plain-text blocks, D = Google Apps Script quiz builder]
-- Number of quizzes: [leave blank for 1 — or e.g. "5 quizzes, one per theme". For several quizzes use format A with one SHEET per quiz (sheet name = quiz title), or format D with one Google Form per quiz.]
+- Number of quizzes: [leave blank for 1 — or e.g. "3 quizzes" or "5 quizzes, one per theme". Read SEVERAL QUIZZES IN ONE FILE below before you split anything.]
 
 QUESTION TYPES:
 ${QUESTION_TYPES}
@@ -130,6 +154,10 @@ Rules for tagging:
 
 Difficulty is a whole number from 1 to 5: 1 very easy, 2 easy, 3 medium, 4 difficult, 5 very difficult. Judge it against the level I named, not against the general population. Spread the difficulties deliberately rather than marking everything 3 — if I have asked for an adaptive paper I need a usable number of questions at EVERY level, so aim for a roughly even spread across 1 to 5 unless I have said otherwise.
 
+SEVERAL QUIZZES IN ONE FILE (and what to call each one):
+
+${MULTI_QUIZ}
+
 OUTPUT FORMATS:
 
 FORMAT A — Excel/CSV. THIS IS THE DEFAULT: use it unless I have explicitly named another format. A table with EXACTLY these columns, one row per question:
@@ -138,7 +166,7 @@ ${COLUMN_ROW}
 Every column, so you never need me to send you the template file:
 ${COLUMN_GUIDE}
 
-(Give me a downloadable .xlsx file if you can produce one — that is what I want by default. If you cannot, give me a CSV code block I can paste into a spreadsheet instead. Include every column above, in that order, even where the cells are empty. For several quizzes, put each quiz on its own sheet and name the sheet after the quiz — the app builds one quiz per sheet.)
+(Give me a downloadable .xlsx file if you can produce one — that is what I want by default. If you cannot, give me a CSV code block I can paste into a spreadsheet instead. Include every column above, in that order, even where the cells are empty. For several quizzes, put each quiz on its own sheet, fill in QuizTitle on that sheet's first row, and name the sheet a short form of the title — the app builds one quiz per sheet.)
 
 FORMAT B — JSON: a single code block:
 {
@@ -194,7 +222,7 @@ PassageTitle: (optional heading for that material)
 
 (For "multi" write Correct: A,C — for "poll" and "open" leave the Correct line out altogether.)
 
-FORMAT D — Google Apps Script: a .gs / .js file that builds the quiz as a Google Form, i.e. FormApp.create(title).setDescription(...), form.addMultipleChoiceItem() with setTitle/setPoints/setChoices(createChoice(text, isCorrect)), and FormApp.createFeedback().setText(...) passed to setFeedbackForCorrect / setFeedbackForIncorrect. Use form.addCheckboxItem() where several answers are correct, and form.addParagraphTextItem() for essay or open questions. For a survey, build the Form with no setPoints and no createChoice(text, true) anywhere — Quizzine then collects the responses without scoring them. Build one Form per quiz — several Forms in one file is fine, and each becomes its own quiz. Every builder function must be callable with no arguments so the app can run it.
+FORMAT D — Google Apps Script: a .gs / .js file that builds the quiz as a Google Form, i.e. FormApp.create(title).setDescription(...), form.addMultipleChoiceItem() with setTitle/setPoints/setChoices(createChoice(text, isCorrect)), and FormApp.createFeedback().setText(...) passed to setFeedbackForCorrect / setFeedbackForIncorrect. Use form.addCheckboxItem() where several answers are correct, and form.addParagraphTextItem() for essay or open questions. For a survey, build the Form with no setPoints and no createChoice(text, true) anywhere — Quizzine then collects the responses without scoring them. Build one Form per quiz — several Forms in one file is fine, and each becomes its own quiz; the same splitting and titling rules apply, with the title passed to FormApp.create(). Every builder function must be callable with no arguments so the app can run it.
 
 Use no markdown bold/italics inside the final output values.`;
 
@@ -206,6 +234,23 @@ export const ALLOT_SECTION = `
 
 THIS IS AN ALLOTTED TEST:
 My app will deal each question in this file to a different student by roll number — a student sees only the question(s) dealt to them, so no two students necessarily share a question. Because of that: generate a BANK of distinct questions (ask me how many students I have if I have not said), all on the same topic and syllabus, of comparable difficulty and length, and each fully self-contained — no question may refer to another question or to shared numbering. Fairness matters more than variety: a student should not be able to complain their question was harder than their neighbour's. The output format is exactly as described above.`;
+
+/**
+ * Appended when the teacher is building a lucky draw. Like ALLOT_SECTION it
+ * changes the brief and not the file format — but it asks for more than an
+ * allotted test does, because nobody decides who gets what: the pool is dealt
+ * blind, so a weak question in it is a student's bad luck rather than a
+ * teacher's oversight.
+ */
+export const LUCKY_SECTION = `
+
+THIS IS A LUCKY DRAW:
+My app holds these questions as a POOL. A student enters their roll number, turns a card over, and is given one question out of the pool at random — it is then theirs and cannot be redrawn. Nobody chooses who gets which, so:
+- Write a pool of DISTINCT questions, each fully self-contained. No question may refer to another, to shared numbering, or to "the passage above" unless it carries that passage in its own Passage cell.
+- Every question must be answerable in about the same time and be worth the same marks. Give them all the same Points value and keep them within one Difficulty level of each other. A student cannot ask for a different card, so an outlier is simply unfair.
+- The questions must be equally answerable by anyone in the class: same syllabus area, same assumed reading. Do not mix a question on a text some of them have read with one on a text all of them have.
+- Ask me how many students there are if I have not said. Roughly one question per student is a good pool: with fewer, the app deals each question out in turn and starts the pool again, so with ten questions and forty students each question comes up four times.
+- Everything else — the columns, the tagging, the quality rules — is exactly as described above.`;
 
 /** The tag vocabulary section appended to the prompt for a chosen preset. */
 export function presetPromptSection(preset: TagPreset): string {
@@ -248,10 +293,16 @@ export function existingTagsSection(tags: string[]): string {
  * The prompt, with a preset's vocabulary spliced in where one is chosen and the
  * teacher's own existing tags listed where there are any.
  */
-export function aiPrompt(presetId?: string | null, existingTags: string[] = [], allotted = false): string {
+export type PaperType = "same" | "allotted" | "lucky";
+
+export function aiPrompt(
+  presetId?: string | null,
+  existingTags: string[] = [],
+  paper: PaperType = "same"
+): string {
   const preset = findPreset(presetId);
   const mine = existingTagsSection(existingTags);
-  const allot = allotted ? ALLOT_SECTION : "";
+  const allot = paper === "allotted" ? ALLOT_SECTION : paper === "lucky" ? LUCKY_SECTION : "";
   if (!preset) {
     const names = TAG_PRESETS.map((p) => p.name).join(", ");
     return `${AI_PROMPT}
@@ -278,9 +329,9 @@ ${
  * the rows rather than replaced by invented questions, and which spellings to
  * take from the Tags sheet.
  *
- * It shares CHECKLIST, QUESTION_TYPES, QUALITY_RULES and COLUMN_GUIDE with the
- * copy-and-paste prompt rather than restating them, because two copies of a
- * rule is one copy that will quietly go stale.
+ * It shares CHECKLIST, QUESTION_TYPES, QUALITY_RULES, COLUMN_GUIDE and
+ * MULTI_QUIZ with the copy-and-paste prompt rather than restating them, because
+ * two copies of a rule is one copy that will quietly go stale.
  *
  * `hasVocabulary` says whether the Tags sheet ended up with real tags in it, so
  * the brief can point at them rather than at an empty list.
@@ -291,7 +342,7 @@ export function templateBrief(hasVocabulary: boolean): string {
 You are being shown this workbook by a teacher who wants a quiz built for the Quizzine app. This sheet tells you everything you need; the teacher does not have to explain the format to you.
 
 WHAT TO PRODUCE
-Fill in the "Questions" sheet of this workbook — the same columns, in the same order, one row per question — and give it back as an .xlsx file. If you cannot produce a file, give a CSV code block with every column below, in that order, including the empty ones. The sample rows already in that sheet show what a properly filled row looks like: copy their shape, not their content, and delete them from what you return.
+Fill in the "Questions" sheet of this workbook — the same columns, in the same order, one row per question — and give it back as an .xlsx file. If the teacher has asked for more than one quiz, copy that sheet once per quiz and fill each copy in: see SEVERAL QUIZZES below, which is the part of this brief most often got wrong. If you cannot produce a file, give a CSV code block with every column below, in that order, including the empty ones. The sample rows already in that sheet show what a properly filled row looks like: copy their shape, not their content, and delete them from what you return.
 
 STEP 1 — ASK BEFORE YOU WRITE ANYTHING
 Check what the teacher has told you against the list below. If anything needed is missing, vague or ambiguous, ask — do not guess, and do not quietly choose. Put every question in ONE numbered list in one reply, offer a suggested answer for each so the teacher can reply "1b, 2 yes, 3 mix", then stop and wait. Do not write questions, a sample or a partial file while you are waiting. If nothing is unclear, say so in one line and go straight to step 2. If the teacher says "you decide" or "just produce it", skip the questions and use sensible defaults.
@@ -308,6 +359,9 @@ STEP 2 — FILL IN THE COLUMNS
 ${COLUMN_ROW}
 
 ${COLUMN_GUIDE}
+
+SEVERAL QUIZZES (and what to call each one)
+${MULTI_QUIZ}
 
 QUESTION TYPES
 ${QUESTION_TYPES}

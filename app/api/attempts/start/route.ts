@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { q } from "@/lib/db";
 import { allottedFor, normalizeAllotment } from "@/lib/allot";
+import { drawHand, drawUsage, normalizeLuckyConfig } from "@/lib/lucky";
 import { genId, normName, normRoll, readSemester } from "@/lib/normalize";
 import { normalizeMstConfig, publicStage, startMst } from "@/lib/mst";
 import { isGraded } from "@/lib/questions";
@@ -163,22 +164,68 @@ export async function POST(req: NextRequest) {
   }
 
   const id = genId();
+
+  /*
+   * The lucky draw. Nothing was dealt in advance, so the hand is chosen here —
+   * but only ONCE per roll. A student who reloads, closes the tab, clears the
+   * browser or picks up a different phone comes back to the question they drew,
+   * because it is looked up before anything is drawn. Without that the draw
+   * would be a slot machine anyone could pull again until they liked the
+   * question, which is the one thing a draw must not be.
+   */
+  let resumed: { id: string; startedAt: number } | null = null;
+  if (settings.luckyMode) {
+    const config = normalizeLuckyConfig(settings.lucky);
+    const bank = quiz.questions as Question[];
+    if (!bank.length) {
+      return NextResponse.json({ error: "There are no questions in this draw yet — check with your teacher." }, { status: 403 });
+    }
+    const prior = await q<{ id: string; student: StudentInfo; status: string; allotted: string[] | null; started_at: string }>(
+      `SELECT id, student, status, allotted, started_at FROM attempts WHERE quiz_id = $1`,
+      [quiz.id]
+    );
+    const mine = prior.find(
+      (p) =>
+        p.allotted?.length &&
+        p.student?.rollNorm === student.rollNorm &&
+        p.student?.semester === student.semester
+    );
+    if (mine) {
+      allottedQids = mine.allotted;
+      // Still theirs and still unanswered: the same attempt, not a second one —
+      // a new row would restart the clock and orphan the answers already typed.
+      if (mine.status !== "submitted") resumed = { id: mine.id, startedAt: new Date(mine.started_at).getTime() };
+    } else {
+      const poolQids = bank.map((qn) => qn.id);
+      allottedQids = drawHand(poolQids, drawUsage(poolQids, prior.map((p) => p.allotted)), config.perStudent, id);
+    }
+    const byId = new Map(bank.map((qn) => [qn.id, qn]));
+    allottedQuestions = (allottedQids ?? []).map((qid) => byId.get(qid)).filter((qn): qn is Question => !!qn);
+    if (!allottedQuestions.length) {
+      return NextResponse.json({ error: "The draw could not find a question for you — check with your teacher." }, { status: 500 });
+    }
+  }
+
   // An adaptive paper is dealt from the server: the first stage is drawn now and
   // stored with the attempt, and the student is only ever sent the stage they
   // are sitting. See lib/mst.ts.
   const mstConfig = settings.mstMode ? normalizeMstConfig(settings.mst) : null;
   const mstState = mstConfig ? startMst(quiz.questions as Question[], mstConfig) : null;
 
-  await q(`INSERT INTO attempts (id, quiz_id, student, group_info, mst, allotted) VALUES ($1, $2, $3, $4, $5, $6)`, [
-    id,
-    quiz.id,
-    JSON.stringify(student),
-    group ? JSON.stringify(group) : null,
-    mstState ? JSON.stringify(mstState) : null,
-    allottedQids ? JSON.stringify(allottedQids) : null,
-  ]);
+  if (!resumed) {
+    await q(`INSERT INTO attempts (id, quiz_id, student, group_info, mst, allotted) VALUES ($1, $2, $3, $4, $5, $6)`, [
+      id,
+      quiz.id,
+      JSON.stringify(student),
+      group ? JSON.stringify(group) : null,
+      mstState ? JSON.stringify(mstState) : null,
+      allottedQids ? JSON.stringify(allottedQids) : null,
+    ]);
+  }
 
-  const startedAt = Date.now();
+  // A resumed draw keeps the clock it started with: a timed paper cannot be
+  // lengthened by walking out and coming back.
+  const startedAt = resumed ? resumed.startedAt : Date.now();
   let deadlineAt: number | undefined;
   if (settings.timerMode === "quiz" && settings.maxMinutes) {
     deadlineAt = startedAt + settings.maxMinutes * 60_000;
@@ -194,8 +241,13 @@ export async function POST(req: NextRequest) {
   }
 
   return NextResponse.json({
-    attemptId: id,
-    serverNow: startedAt,
+    attemptId: resumed ? resumed.id : id,
+    // The countdown is measured from now against a deadline the server set, so
+    // a resumed attempt must say when its clock actually started.
+    serverNow: resumed ? Date.now() : startedAt,
+    // Said plainly so the draw screen knows not to perform a draw that already
+    // happened — this student is coming back to a question, not winning one.
+    resumed: resumed ? true : undefined,
     deadlineAt,
     ...(allottedQids ? { allotted: { questions: allottedQuestions.map(sanitize) } } : {}),
     ...(mstState && mstConfig

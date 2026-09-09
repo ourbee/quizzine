@@ -42,6 +42,36 @@ What did change is the shape of the pile, and the prompt has to survive it:
 
 ---
 
+## What changed under this note, again (2026-09-09)
+
+Feedback round 8 landed three things. Two are small; one is a mode.
+
+- **The lucky draw** (`SPEC-lucky-draw.md`) — a pool of questions, and one drawn
+  when a student enters. It reuses the allotted test's whole machinery through
+  the new predicate `dealsOwnQuestions(settings)` in `lib/lucky.ts`. **The rule
+  that matters for phase C:** the marking screen and the package builder now see
+  *two* modes that put one student's own questions on their attempt, and the
+  per-block question rule §1 already carries covers both. Do not write "an
+  allotted test" into `lib/markerprompt.ts` — write what is true of both, which
+  is that a package may hold a different question per response. The mark route
+  sends `allotMode: dealsOwnQuestions(...)` plus a narrower `luckyMode` used only
+  where the copy has to say which; keep that split.
+- **The Excel template and the copy-prompt** now share a `MULTI_QUIZ` block:
+  how "30 questions, 3 quizzes" splits, and that every quiz needs a title naming
+  its text or topic. That title travels in a new **QuizTitle** column (first row
+  only) because a sheet name allows 31 characters and no colon. The column was
+  always read by `parseSheetRows`; it had simply never been documented.
+- **The home page** was tightened: `max-w-6xl` → `max-w-7xl` with every prose
+  cap raised to match, and the section padding cut a notch. 3146px → 2860px at
+  1280. Those two numbers belong together — see the note at the top of
+  `app/page.tsx`.
+
+Still unverified on live, as before: everything behind teacher sign-in. The
+draw's **student** path was verified end to end locally (draw, spread across the
+pool, resume after a cleared browser, submission scored on the hand).
+
+---
+
 ## Also open
 
 **Unverified on live.** Two changes from 2026-08-29 shipped without anyone looking at them, because they sit behind teacher sign-in: the package scope labels (`Q1 only · 1 question × 4 students` vs `Everything · 4 students × 3 questions`) and the pencil/ink chips. Both since gained an allotted-test path that reduces the counts to one student's hand — worth a look before building on either.
@@ -52,7 +82,16 @@ What did change is the shape of the pile, and the prompt has to survive it:
 
 **Suggested, not built.** *Prev / next* within the marking strips — `JumpNav` solved top and bottom and `TeacherBar` solved getting out, but stepping to the next student or question still means going back to the tabs. That is worth more in an allotted test than it was before, where per-student is the default view and the tab strip is as long as the roster.
 
-**Housekeeping.** Delete the `TEST — Prosody (delete me)` quiz from production when testing is done.
+**Housekeeping.** Delete the `TEST — Prosody (delete me)` quiz from production when testing is done. The local dev database also holds two `seed-lucky-*` fixtures (`/q/seed-lucky-draw`, `/q/seed-lucky-pair`) built to exercise the draw; clear them with `DELETE FROM attempts WHERE quiz_id LIKE 'seed-%'; DELETE FROM quizzes WHERE id LIKE 'seed-%';`.
+
+**A third thing that costs time.** When the PGlite database is moved aside and
+rebuilt, the fresh one only gets its schema once the dev server has actually
+served a request AND shut down cleanly — a killed server loses it. A seed script
+that runs before that finds no tables. The fix used here: read the `SCHEMA`
+literal out of `lib/db.ts` with a regex and `db.exec` it in the script, so the
+fixture builds the app's own tables rather than inventing its own. A stale
+Turbopack `.next` after such a restart made every route 404; `rm -rf .next`
+cleared it.
 
 **Two environment facts that cost time.**
 

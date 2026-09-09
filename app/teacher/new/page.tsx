@@ -83,7 +83,7 @@ interface PublishResult {
 }
 
 /** Whose paper this is: one paper for the class, or one question per roll. */
-type PaperType = "same" | "allotted";
+type PaperType = "same" | "allotted" | "lucky";
 /**
  * The three ways questions arrive; remembered so a repeat visit opens the right
  * card. `null` is a real state: every card may be shut, which is how a teacher
@@ -100,6 +100,11 @@ const TEMPLATE_HEADERS = [
   // answer should run to. ModelAnswer is an alias for FeedbackCorrect, so old
   // files that use that header are still read exactly as they were.
   "ModelAnswer", "WordLimit",
+  // The quiz's own name, read off the first row that carries one. It sits in a
+  // per-question column because that is the only shape a flat sheet has — and
+  // it is needed because a sheet NAME cannot hold a real title: spreadsheets
+  // allow 31 characters and forbid a colon, which every good title wants.
+  "QuizTitle", "QuizDescription",
 ];
 
 // Shown on the intake screen so the Type column is self-explanatory.
@@ -132,6 +137,9 @@ const TEMPLATE_ROWS = [
     FeedbackC: "'Fragile' describes physical delicacy, not how widespread something is.",
     FeedbackD: "'Ancient' refers to age, not distribution.",
     Points: 1, Tags: "Skill: Vocabulary; Topic: Word meaning", Difficulty: 2, MediaURL: "", Passage: "", PassageTitle: "",
+    // First row only: the whole sheet is one quiz, and this is its name.
+    QuizTitle: "Figures of Speech and Close Reading (Quiz 1)",
+    QuizDescription: "A short paper on critical terminology and reading poetry closely.",
   },
   {
     Question: "In two or three sentences, explain the difference between a metaphor and a simile.",
@@ -204,6 +212,8 @@ function looksLikeSurvey(parsed: ParsedQuiz): boolean {
 export default function NewQuizPage() {
   const [step, setStep] = useState<Step>("intake");
   const [paperType, setPaperType] = useState<PaperType>("same");
+  /** Lucky draw: how many questions one student draws out of the pool. */
+  const [luckyPerStudent, setLuckyPerStudent] = useState("1");
   const [path, setPath] = useState<IntakePath | null>("scratch");
   const [tab, setTab] = useState<"upload" | "paste">("paste");
   const [pasted, setPasted] = useState("");
@@ -646,7 +656,7 @@ export default function NewQuizPage() {
   }
 
   async function copyPrompt() {
-    await navigator.clipboard.writeText(aiPrompt(preset || null, vocabulary, paperType === "allotted"));
+    await navigator.clipboard.writeText(aiPrompt(preset || null, vocabulary, paperType));
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
@@ -662,8 +672,27 @@ export default function NewQuizPage() {
     }
     setPublishError("");
     const allotted = paperType === "allotted";
+    const luckyDraw = paperType === "lucky";
+    // Both hand a student their own questions, so both rule out the same three.
+    const dealt = allotted || luckyDraw;
+    if (luckyDraw) {
+      const per = Number(luckyPerStudent);
+      const smallest = Math.min(...selected.map((d) => d.questions.length));
+      if (!(per >= 1)) {
+        setPublishError("Each student must draw at least one question.");
+        return;
+      }
+      if (smallest < per) {
+        setPublishError(
+          `Each student draws ${per} questions, but one of the quizzes you are publishing has only ${smallest} in its pool.`
+        );
+        return;
+      }
+    }
     const settings = {
       allotMode: allotted || undefined,
+      luckyMode: luckyDraw || undefined,
+      lucky: luckyDraw ? { perStudent: Number(luckyPerStudent) } : undefined,
       shuffleQuestions,
       shuffleOptions,
       multiScoring,
@@ -674,15 +703,15 @@ export default function NewQuizPage() {
       hardWordLimit,
       timerMode: effectiveTimerMode,
       examMode,
-      mstMode: allotted ? false : mstMode,
-      mst: !allotted && mstMode ? mst : undefined,
+      mstMode: dealt ? false : mstMode,
+      mst: !dealt && mstMode ? mst : undefined,
       maxMinutes: effectiveTimerMode === "quiz" ? Number(maxMinutes) : undefined,
       perQuestionSeconds: effectiveTimerMode === "question" ? Number(perQuestionSeconds) : undefined,
       closesAt: fromLocalInput(closesAt) || undefined,
       allowMultiple,
-      groupMode: allotted ? false : groupMode,
-      groupMin: !allotted && groupMode ? Number(groupMin) : undefined,
-      groupMax: !allotted && groupMode ? Number(groupMax) : undefined,
+      groupMode: dealt ? false : groupMode,
+      groupMin: !dealt && groupMode ? Number(groupMin) : undefined,
+      groupMax: !dealt && groupMode ? Number(groupMax) : undefined,
     };
 
     const results: PublishResult[] = [];
@@ -879,7 +908,8 @@ export default function NewQuizPage() {
               {(
                 [
                   ["same", "Same paper for everyone"],
-                  ["allotted", "Allotted test — each student gets their own question"],
+                  ["allotted", "Allotted test — you deal each roll its own question"],
+                  ["lucky", "Lucky draw — students draw their own question"],
                 ] as [PaperType, string][]
               ).map(([value, label]) => (
                 <button
@@ -898,6 +928,16 @@ export default function NewQuizPage() {
                 The questions you add here become a <span className="font-semibold">bank</span>: after publishing, you
                 attach your class roster and Quizzine deals each roll number its own question. The quiz stays closed
                 until every roll on the roster has one. Group work, adaptive papers and peer review do not apply.
+              </p>
+            )}
+            {paperType === "lucky" && (
+              <p className="mt-2 text-xs text-slate-600">
+                The questions you add here become a <span className="font-semibold">pool</span>. There is no roster and
+                nothing to deal: a student enters their roll number, turns a card over, and is given a question from
+                the pool there and then. It is theirs from that moment — a reload, a closed tab or a different phone
+                all bring back the same question. Quizzine hands out the least-drawn question first, so ten questions
+                across forty students means each is answered four times rather than one of them never at all. Group
+                work, adaptive papers and peer review do not apply.
               </p>
             )}
           </div>
@@ -951,7 +991,7 @@ export default function NewQuizPage() {
                       </button>
                     </div>
                     {showPrompt && (
-                      <pre className="mt-2 max-h-72 overflow-auto rounded-lg bg-white border border-slate-200 p-3 text-xs whitespace-pre-wrap text-slate-700">{aiPrompt(preset || null, vocabulary, paperType === "allotted")}</pre>
+                      <pre className="mt-2 max-h-72 overflow-auto rounded-lg bg-white border border-slate-200 p-3 text-xs whitespace-pre-wrap text-slate-700">{aiPrompt(preset || null, vocabulary, paperType)}</pre>
                     )}
                     <details className="mt-2">
                       <summary className="cursor-pointer text-xs font-semibold text-slate-600">How should questions be tagged?</summary>
@@ -1084,7 +1124,7 @@ export default function NewQuizPage() {
 
           {/* ---------- zone 3: reference ---------- */}
           <details className="rounded-xl border border-slate-200 bg-white p-4">
-            <summary className="cursor-pointer text-sm font-semibold text-slate-700">Format reference — question types and passages</summary>
+            <summary className="cursor-pointer text-sm font-semibold text-slate-700">Format reference — question types, passages, several quizzes in one file</summary>
             <div className="mt-3 space-y-3 text-sm text-slate-700">
               <div>
                 <p className="text-xs font-bold uppercase tracking-wide text-slate-400">The Type column</p>
@@ -1099,6 +1139,21 @@ export default function NewQuizPage() {
                   A whole quiz can be marked as having no correct answers on the next screen — useful for surveys,
                   opinion polls and work you intend to have peer-reviewed. The AI gives you an Excel file by default;
                   say so in your brief if you would rather have JSON, plain text or an Apps Script.
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Several quizzes in one file</p>
+                <p className="mt-1.5">
+                  One quiz per <strong>sheet</strong>: a workbook of three sheets uploads as three quizzes. Ask a
+                  chatbot for &ldquo;30 questions, 3 quizzes&rdquo; and the prompt above tells it to return one workbook
+                  of three sheets, ten questions each — not a single sheet of thirty.
+                </p>
+                <p className="mt-2">
+                  Each sheet names its own quiz in the{" "}
+                  <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-700">QuizTitle</code>{" "}
+                  column, filled in on the first row only — a title like &ldquo;R. K. Narayan&apos;s Out of Business:
+                  Plot (Quiz 1)&rdquo;. It lives in a column rather than the sheet tab because a sheet name allows only
+                  31 characters and no colon. Leave it empty and the sheet name is used instead.
                 </p>
               </div>
               <div>
@@ -1281,13 +1336,19 @@ export default function NewQuizPage() {
                             ["survey", "Not scored"],
                           ] as [GradingMode, string][]
                         ).map(([mode, label]) => {
-                          const blocked = paperType === "allotted" && mode === "peer";
+                          const blocked = paperType !== "same" && mode === "peer";
                           return (
                             <button
                               key={mode}
                               onClick={() => !blocked && setGradingMode(draft.id, mode)}
                               disabled={blocked}
-                              title={blocked ? "In an allotted test a reviewer would meet a question they never sat, so peer review is unavailable." : undefined}
+                              title={
+                                blocked
+                                  ? paperType === "lucky"
+                                    ? "In a lucky draw a reviewer would meet a question they never drew, so peer review is unavailable."
+                                    : "In an allotted test a reviewer would meet a question they never sat, so peer review is unavailable."
+                                  : undefined
+                              }
                               className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
                                 draft.gradingMode === mode ? "bg-slate-900 text-white" : "bg-white border border-slate-300 text-slate-600 hover:bg-slate-100"
                               } ${blocked ? "cursor-not-allowed opacity-40" : ""}`}
@@ -1493,6 +1554,24 @@ export default function NewQuizPage() {
               your class roster on the quiz&rsquo;s edit page, and the quiz opens once every roll number has a question
               dealt to it. Group work and adaptive papers do not apply here, so those settings are hidden.
             </p>
+          )}
+          {paperType === "lucky" && (
+            <SettingsCard title="Lucky draw">
+              <SettingRow label="Questions drawn per student" help={HELP.luckyPerStudent}>
+                <input
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={luckyPerStudent}
+                  onChange={(e) => setLuckyPerStudent(e.target.value)}
+                  className="w-24 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </SettingRow>
+              <p className="text-xs text-slate-500">
+                This one opens straight away — there is no roster to attach. Group work, adaptive papers and peer
+                review do not apply, so those settings are hidden.
+              </p>
+            </SettingsCard>
           )}
           <SettingsCard>
             <SettingRow label="Theme">
@@ -1945,7 +2024,11 @@ export default function NewQuizPage() {
           <div className="rounded-xl border border-green-200 bg-green-50 p-6 text-center">
             <p className="text-2xl">🎉</p>
             <h2 className="mt-1 text-xl font-bold text-green-900">
-              {paperType === "allotted"
+              {paperType === "lucky"
+                ? liveOnes.length > 1
+                  ? `${liveOnes.length} lucky draws are open`
+                  : `“${liveOnes[0]?.title}” is open for the draw`
+                : paperType === "allotted"
                 ? liveOnes.length > 1
                   ? `${liveOnes.length} allotted tests are published`
                   : `“${liveOnes[0]?.title}” is published`
@@ -1956,7 +2039,9 @@ export default function NewQuizPage() {
             <p className="mt-2 text-sm text-green-800">
               {paperType === "allotted"
                 ? "One step left: attach your class roster and deal the questions. The quiz stays closed to students until every roll number has one."
-                : "Share the link (or the QR code) with your students:"}
+                : paperType === "lucky"
+                  ? "The draw is open. Share the link (or the QR code) — every student who opens it draws their own question from the pool:"
+                  : "Share the link (or the QR code) with your students:"}
             </p>
             {paperType === "allotted" && liveOnes[0]?.id && (
               <Link

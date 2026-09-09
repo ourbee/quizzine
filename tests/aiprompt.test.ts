@@ -6,7 +6,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import * as XLSX from "xlsx";
-import { AI_PROMPT, CHECKLIST, COLUMN_GUIDE, QUALITY_RULES, QUESTION_TYPES, templateBrief } from "../lib/aiprompt.ts";
+import { AI_PROMPT, CHECKLIST, COLUMN_GUIDE, COLUMN_ROW, MULTI_QUIZ, QUALITY_RULES, QUESTION_TYPES, templateBrief } from "../lib/aiprompt.ts";
 import { parseWorkbookSheets } from "../lib/parsers.ts";
 
 /*
@@ -16,7 +16,7 @@ import { parseWorkbookSheets } from "../lib/parsers.ts";
  * brief, which is not something the app could otherwise notice.
  */
 test("the copied prompt carries every shared section", () => {
-  for (const section of [CHECKLIST, QUESTION_TYPES, QUALITY_RULES, COLUMN_GUIDE]) {
+  for (const section of [CHECKLIST, QUESTION_TYPES, QUALITY_RULES, COLUMN_GUIDE, MULTI_QUIZ]) {
     assert.ok(AI_PROMPT.includes(section));
   }
   assert.ok(!AI_PROMPT.includes("${"), "a section failed to interpolate");
@@ -24,7 +24,7 @@ test("the copied prompt carries every shared section", () => {
 
 test("the template's brief carries the same sections", () => {
   const brief = templateBrief(true);
-  for (const section of [CHECKLIST, QUESTION_TYPES, QUALITY_RULES, COLUMN_GUIDE]) {
+  for (const section of [CHECKLIST, QUESTION_TYPES, QUALITY_RULES, COLUMN_GUIDE, MULTI_QUIZ]) {
     assert.ok(brief.includes(section));
   }
   assert.ok(!brief.includes("${"));
@@ -74,4 +74,57 @@ test("the instructions sheet is not read back as a quiz", () => {
   assert.equal(found.length, 1);
   assert.equal(found[0].sheet, "Questions");
   assert.equal(found[0].quiz.questions.length, 1);
+});
+
+/*
+ * "30 questions, 3 quizzes" is the brief that used to come back as one sheet of
+ * thirty. The worked example is the whole point of the block — a rule stated
+ * abstractly is one a model may still read as decoration — so it is worth a
+ * test that it survives an edit to the surrounding prose.
+ */
+test("both briefs work the split out on a real example", () => {
+  for (const text of [AI_PROMPT, templateBrief(true), templateBrief(false)]) {
+    assert.ok(/30 questions, 3 quizzes/.test(text));
+    assert.ok(/THREE quizzes of TEN questions each/.test(text));
+    assert.ok(/equally between the quizzes/.test(text));
+    assert.ok(/ONE QUIZ PER SHEET/.test(text));
+  }
+});
+
+test("the title rule names the shape and refuses the empty ones", () => {
+  assert.ok(/Out of Business: Plot \(Quiz 1\)/.test(MULTI_QUIZ));
+  assert.ok(/The Second Coming: Figures of Speech \(Quiz 2\)/.test(MULTI_QUIZ));
+  // The failure being prevented, named so a model cannot land on it by accident.
+  for (const bad of ["Quiz 1", "Sheet1", "Untitled", "Questions"]) {
+    assert.ok(MULTI_QUIZ.includes(`"${bad}"`), `${bad} is not ruled out`);
+  }
+});
+
+/**
+ * The title has to travel in a COLUMN because a sheet name cannot hold one: 31
+ * characters, and no colon. So the column must be documented in the header row
+ * a model is told to reproduce, and it must actually be read back — including
+ * when the sheet is called something the parser would otherwise take as the
+ * title, and when it is called something generic that yields no title at all.
+ */
+test("QuizTitle is documented and beats the sheet name both ways round", () => {
+  assert.ok(COLUMN_ROW.includes("QuizTitle"));
+  assert.ok(COLUMN_GUIDE.includes("QuizTitle"));
+
+  const rows = (title: string) => [
+    { Question: "Who runs the shop?", Type: "mcq", OptionA: "Rama Rao", OptionB: "Margayya", CorrectAnswer: "A", QuizTitle: title },
+    { Question: "What does he sell?", Type: "short" },
+  ];
+  const found = parseWorkbookSheets([
+    { name: "Questions", rows: rows("R. K. Narayan's Out of Business: Plot (Quiz 1)") },
+    { name: "Out of Business Q2", rows: rows("R. K. Narayan's Out of Business: Character (Quiz 2)") },
+    { name: "Second Coming Q3", rows: [{ Question: "Name the metre.", Type: "short" }] },
+  ]);
+
+  assert.equal(found.length, 3);
+  // A generic sheet name gives no title at all without the column.
+  assert.equal(found[0].quiz.title, "R. K. Narayan's Out of Business: Plot (Quiz 1)");
+  // A real sheet name is still only the fallback — the column wins.
+  assert.equal(found[1].quiz.title, "R. K. Narayan's Out of Business: Character (Quiz 2)");
+  assert.equal(found[2].quiz.title, "Second Coming Q3");
 });

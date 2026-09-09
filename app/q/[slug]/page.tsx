@@ -24,6 +24,7 @@ import { TelemetryCollector } from "@/lib/telemetry";
 import Material from "@/components/Material";
 import Media from "@/components/Media";
 import ExamShell from "@/components/ExamShell";
+import LuckyDraw from "@/components/LuckyDraw";
 import WrittenAnswer from "@/components/WrittenAnswer";
 import { percentOf } from "@/lib/score";
 
@@ -68,6 +69,8 @@ interface PublicQuiz {
   /** Allotted test: each roll number is dealt its own question(s) by the server. */
   allotted?: boolean;
   allotSemester?: number;
+  /** Lucky draw: the question comes out of the pool when the student arrives. */
+  lucky?: { perStudent: number; poolSize: number };
   survey: boolean;
   peerReview: boolean;
   /** Marked by the teacher against a rubric and released; nothing scored on submit. */
@@ -109,7 +112,9 @@ export default function StudentQuizPage() {
   const router = useRouter();
   const [quiz, setQuiz] = useState<PublicQuiz | null>(null);
   const [notFound, setNotFound] = useState(false);
-  const [phase, setPhase] = useState<"loading" | "intro" | "taking" | "review">("loading");
+  // "draw" is the lucky draw's card screen: the question has been drawn on the
+  // server and is waiting to be turned over. It sits between intro and taking.
+  const [phase, setPhase] = useState<"loading" | "intro" | "draw" | "taking" | "review">("loading");
 
   const [name, setName] = useState("");
   const [roll, setRoll] = useState("");
@@ -141,6 +146,8 @@ export default function StudentQuizPage() {
   // Allotted tests: this student's own hand, dealt by the start route once
   // their roll is verified. The bank never reaches the browser.
   const [allottedQuestions, setAllottedQuestions] = useState<PublicQuestion[] | null>(null);
+  /** The draw found a question this roll had already drawn — no ceremony, then. */
+  const [drawResumed, setDrawResumed] = useState(false);
   const [stageNumber, setStageNumber] = useState(0);
   const [totalStages, setTotalStages] = useState(0);
   const [rechecking, setRechecking] = useState(false);
@@ -198,9 +205,11 @@ export default function StudentQuizPage() {
           setIndex(active.index ?? 0);
           if (savedAns) setAnswers(JSON.parse(savedAns));
           setProgress(parseProgress(localStorage.getItem(examKey(active.attemptId))));
-          // An allotted hand comes back from the server the same way a stage
-          // does, so a reload mid-attempt keeps the student on their question.
-          if (data.allotted) {
+          // A dealt or drawn hand comes back from the server the same way a
+          // stage does, so a reload mid-attempt keeps the student on their
+          // question. For a draw this is also what makes the tag stick: the
+          // question is not in this browser to be lost, it is on the attempt.
+          if (data.allotted || data.lucky) {
             const res2 = await fetch(`/api/attempts/allotted?attemptId=${encodeURIComponent(active.attemptId)}`, {
               cache: "no-store",
             });
@@ -313,6 +322,9 @@ export default function StudentQuizPage() {
   const mstMode = !!quiz?.settings.mstMode;
 
   const allotMode = !!quiz?.allotted;
+  const luckyMode = !!quiz?.lucky;
+  /** Both modes sit the student on a hand the server chose, not on the bank. */
+  const ownHand = allotMode || luckyMode;
 
   const ordered = useMemo(() => {
     if (!quiz || !attempt) return quiz?.questions ?? [];
@@ -320,13 +332,13 @@ export default function StudentQuizPage() {
     // The server has already chosen this stage — or dealt this hand — and its
     // order; reshuffling here would undo the choice that put these questions in
     // front of this student.
-    let qs = allotMode ? (allottedQuestions ?? []) : mstMode ? (stageQuestions ?? []) : quiz.questions;
-    if (!mstMode && !allotMode && quiz.settings.shuffleQuestions) qs = shuffleWithinPassageGroups(qs, seed);
+    let qs = ownHand ? (allottedQuestions ?? []) : mstMode ? (stageQuestions ?? []) : quiz.questions;
+    if (!mstMode && !ownHand && quiz.settings.shuffleQuestions) qs = shuffleWithinPassageGroups(qs, seed);
     if (quiz.settings.shuffleOptions) {
       qs = qs.map((qn, i) => ({ ...qn, options: seededShuffle(qn.options, seed + i + 1) }));
     }
     return qs;
-  }, [quiz, attempt, mstMode, stageQuestions, allotMode, allottedQuestions]);
+  }, [quiz, attempt, mstMode, stageQuestions, ownHand, allottedQuestions]);
 
   // Landing on a question is what turns its palette tile from grey to red — the
   // student has now seen it and chosen to leave it, which is different from
@@ -502,6 +514,15 @@ export default function StudentQuizPage() {
     setIndex(0);
     if (data.allotted) {
       setAllottedQuestions(data.allotted.questions ?? []);
+    }
+    if (quiz.lucky) {
+      // The server has drawn. The card screen turns it over — unless this roll
+      // had drawn before, in which case there is nothing left to draw and the
+      // screen says so instead.
+      setDrawResumed(!!data.resumed);
+      localStorage.setItem(activeKey, JSON.stringify(active));
+      setPhase("draw");
+      return;
     }
     if (data.mst) {
       setStageQuestions(data.mst.questions ?? []);
@@ -825,6 +846,23 @@ export default function StudentQuizPage() {
     );
   }
 
+  // ------- the lucky draw -------
+  if (phase === "draw") {
+    return (
+      <div style={pageStyle} className="py-10 px-4 flex-1">
+        <main className="max-w-xl mx-auto">
+          <LuckyDraw
+            theme={theme}
+            questions={allottedQuestions ?? []}
+            poolSize={quiz.lucky?.poolSize}
+            resumed={drawResumed}
+            onStart={() => setPhase("taking")}
+          />
+        </main>
+      </div>
+    );
+  }
+
   // ------- intro -------
   if (phase === "intro") {
     const s = quiz.settings;
@@ -839,6 +877,7 @@ export default function StudentQuizPage() {
               <li>
                 • {quiz.questionCount} question{quiz.questionCount === 1 ? "" : "s"}
                 {quiz.allotted ? " — allotted to your roll number, so yours may differ from your neighbour's" : ""}
+                {quiz.lucky ? " — drawn for you out of a pool, so yours may differ from your neighbour's" : ""}
                 {quiz.peerReview
                   ? " · marked by your classmates"
                   : quiz.rubricMode
@@ -855,7 +894,15 @@ export default function StudentQuizPage() {
                   Nothing is scored as you answer; your marks appear when your teacher releases them.
                 </li>
               )}
-              {(quiz.questions.some((qn) => qn.type === "short" || qn.type === "essay") || quiz.allotted) && (
+              {quiz.lucky && (
+                <li>
+                  • A lucky draw: enter your roll number and turn a card over to see what you have drawn.{" "}
+                  {quiz.lucky.perStudent > 1 ? "They are" : "It is"} yours from that moment — the same{" "}
+                  {quiz.lucky.perStudent > 1 ? "questions come" : "question comes"} back if you reload, close the
+                  tab, or open the link on another phone.
+                </li>
+              )}
+              {(quiz.questions.some((qn) => qn.type === "short" || qn.type === "essay") || quiz.allotted || quiz.lucky) && (
                 <>
                   {quiz.questions.some((qn) => !!qn.wordLimit) && (
                     <li>• Some answers have a word limit. The counter warns you; going over is marked down, not blocked.</li>
@@ -1127,7 +1174,15 @@ export default function StudentQuizPage() {
                 </p>
                 {startError && <p className="text-sm text-red-600">{startError}</p>}
                 <button type="submit" disabled={starting} className="w-full rounded-lg py-3 font-semibold disabled:opacity-50" style={accentBtn}>
-                  {starting ? "Starting…" : quiz.allotted ? "Find my question & start" : "Start quiz"}
+                  {starting
+                    ? quiz.lucky
+                      ? "Entering the draw…"
+                      : "Starting…"
+                    : quiz.lucky
+                      ? "Enter the lucky draw"
+                      : quiz.allotted
+                        ? "Find my question & start"
+                        : "Start quiz"}
                 </button>
               </form>
             )}

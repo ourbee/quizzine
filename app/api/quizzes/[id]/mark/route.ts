@@ -4,6 +4,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { dealsOwnQuestions } from "@/lib/lucky";
 import { q } from "@/lib/db";
 import { currentTeacher } from "@/lib/auth";
 import { isChoice, isGraded } from "@/lib/questions";
@@ -63,7 +64,10 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
       title: quiz.title,
       phase: quiz.phase ?? "responding",
       gradingMode: quiz.settings.gradingMode ?? "graded",
-      allotMode: !!quiz.settings.allotMode,
+      // The mark screen needs to know only that each student sat their own
+      // questions, not which of the two modes put them there.
+      allotMode: dealsOwnQuestions(quiz.settings),
+      luckyMode: !!quiz.settings.luckyMode,
     },
     rubric,
     questions: written.map((qn) => ({

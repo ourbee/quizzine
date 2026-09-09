@@ -3,6 +3,7 @@
  * https://github.com/ourbee
  */
 
+import type { LuckyConfig } from "./lucky";
 import type { AbilityEstimate, MstConfig } from "./mst";
 import type { PeerConfig } from "./peer";
 import type { RubricConfig } from "./rubric";
@@ -112,6 +113,17 @@ export interface QuizSettings {
    * sends no questions at all while this is on.
    */
   allotMode?: boolean;
+  /**
+   * Nobody is dealt anything in advance: a student who enters draws a question
+   * out of the pool there and then, and it is theirs from that moment — kept on
+   * their attempt, so a reload, a closed tab or a different phone all bring
+   * back the same question. Absent means off. Never combined with allotMode,
+   * mstMode, groupMode or peer grading. Like an allotted test, the pool never
+   * reaches the browser: the public route sends no questions at all while this
+   * is on. See lib/lucky.ts.
+   */
+  luckyMode?: boolean;
+  lucky?: LuckyConfig;
   closesAt?: string; // ISO datetime; stop accepting new starts
   allowMultiple: boolean;
   groupMode?: boolean; // one submission per group instead of per student

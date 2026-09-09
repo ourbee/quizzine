@@ -22,6 +22,7 @@ import {
 } from "@/lib/allot";
 import { NO_SEMESTER, SEMESTER_CHOICES, semesterLabel } from "@/lib/normalize";
 import { DEFAULT_MST, mstCapacity, normalizeMstConfig, type MstConfig } from "@/lib/mst";
+import { dealsOwnQuestions, LUCKY_MAX_PER_STUDENT, normalizeLuckyConfig } from "@/lib/lucky";
 import { DEFAULT_PEER_CONFIG, normalizePeerConfig, peerMaxScore, type PeerConfig } from "@/lib/peer";
 import { TAG_PRESETS, difficultyLabel } from "@/lib/tags";
 import { correctKeysOf, isGraded } from "@/lib/questions";
@@ -70,6 +71,8 @@ export default function EditQuizPage() {
   // Allotted tests: the roster and the roll → question deal, edited here and
   // saved with everything else. See lib/allot.ts and SPEC-allotted-tests.md.
   const [allotment, setAllotment] = useState<Allotment | null>(null);
+  /** Lucky draw: how many questions a student takes out of the pool. */
+  const [luckyPerStudent, setLuckyPerStudent] = useState("1");
   const [rosterText, setRosterText] = useState("");
   const [rosterNote, setRosterNote] = useState("");
   const [perStudent, setPerStudent] = useState("1");
@@ -105,6 +108,9 @@ export default function EditQuizPage() {
       if (data.quiz.settings?.groupMax) setGroupMax(String(data.quiz.settings.groupMax));
       setRows((data.quiz.questions ?? []).map(toEditable));
       setAttemptCount((data.attempts ?? []).length);
+      if (data.quiz.settings?.luckyMode) {
+        setLuckyPerStudent(String(normalizeLuckyConfig(data.quiz.settings.lucky).perStudent));
+      }
       const stored = normalizeAllotment(data.quiz.allotment);
       if (stored) {
         setAllotment(stored);
@@ -148,6 +154,7 @@ export default function EditQuizPage() {
           groupMin: groupMode ? Number(groupMin) : undefined,
           groupMax: groupMode ? Number(groupMax) : undefined,
           mst: settings.mstMode ? mst : undefined,
+          lucky: settings.luckyMode ? { perStudent: Number(luckyPerStudent) || 1 } : undefined,
           peer: settings.gradingMode === "peer" ? peer : undefined,
           rubric: settings.gradingMode === "rubric" || settings.peerFromRubric ? rubric : undefined,
         },
@@ -519,13 +526,19 @@ export default function EditQuizPage() {
               ["survey", "Not scored"],
             ] as [GradingMode, string][]
           ).map(([mode, label]) => {
-            const blocked = !!settings.allotMode && mode === "peer";
+            const blocked = dealsOwnQuestions(settings) && mode === "peer";
             return (
               <button
                 key={mode}
                 onClick={() => !blocked && set({ gradingMode: mode })}
                 disabled={blocked}
-                title={blocked ? "In an allotted test a reviewer would meet a question they never sat, so peer review is unavailable." : undefined}
+                title={
+                  blocked
+                    ? settings.luckyMode
+                      ? "In a lucky draw a reviewer would meet a question they never drew, so peer review is unavailable."
+                      : "In an allotted test a reviewer would meet a question they never sat, so peer review is unavailable."
+                    : undefined
+                }
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
                   gradingMode === mode ? "bg-slate-900 text-white" : "border border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
                 } ${blocked ? "cursor-not-allowed opacity-40" : ""}`}
@@ -619,7 +632,7 @@ export default function EditQuizPage() {
               ["mstMode", "Adaptive paper (multistage)"],
             ] as const
           )
-            .filter(([key]) => !(settings.allotMode && key === "mstMode"))
+            .filter(([key]) => !(dealsOwnQuestions(settings) && key === "mstMode"))
             .map(([key, label], i) => (
             <CheckRow
               key={key}
@@ -634,8 +647,35 @@ export default function EditQuizPage() {
           ))}
         </div>
 
+        {/* ---------- the draw (a pool has no roster, so this is all of it) ---------- */}
+        {settings.luckyMode && (
+          <div className="space-y-2 border-t border-slate-100 pt-3">
+            <div className="flex items-center gap-1.5">
+              <p className="text-sm font-semibold text-slate-900">Lucky draw</p>
+              <Hint entry={HELP.luckyPerStudent} />
+            </div>
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              Questions drawn per student
+              <input
+                type="number"
+                min={1}
+                max={LUCKY_MAX_PER_STUDENT}
+                value={luckyPerStudent}
+                onChange={(e) => setLuckyPerStudent(e.target.value)}
+                className="w-20 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              />
+            </label>
+            <p className="text-xs text-slate-500">
+              {rows.length} question{rows.length === 1 ? "" : "s"} in the pool.{" "}
+              {rows.length < (Number(luckyPerStudent) || 1)
+                ? "That is fewer than each student draws — the save will be refused until the pool is bigger or the number is lower."
+                : "Students who have already drawn keep the question they drew; a change here only affects draws still to come."}
+            </p>
+          </div>
+        )}
+
         {/* ---------- who attempts it (never group work on an allotted test) ---------- */}
-        {!settings.allotMode && (
+        {!dealsOwnQuestions(settings) && (
         <div className="space-y-2 border-t border-slate-100 pt-3">
           <div className="flex items-center gap-1.5">
             <p className="text-sm font-semibold text-slate-900">Who attempts this</p>

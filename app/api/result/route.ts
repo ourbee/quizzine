@@ -5,6 +5,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { q } from "@/lib/db";
+import { dealsOwnQuestions } from "@/lib/lucky";
 import { normRoll, readSemester } from "@/lib/normalize";
 import { isChoice, isGraded, splitKeys } from "@/lib/questions";
 import { effectiveMark, markingStatus, normalizeMarking } from "@/lib/marking";
@@ -86,10 +87,11 @@ export async function POST(req: NextRequest) {
 
   const rubric = normalizeRubricConfig(quiz.settings.rubric);
   const marking = normalizeMarking(mine.marking);
-  // An allotted student gets back their own hand, never the bank — releasing
-  // the other questions would release their classmates' model answers too.
+  // A student who was dealt or drew their own hand gets that hand back, never
+  // the bank — releasing the other questions would release their classmates'
+  // model answers too, and in a draw would show what everyone else might get.
   const paper =
-    quiz.settings.allotMode && mine.allotted?.length
+    dealsOwnQuestions(quiz.settings) && mine.allotted?.length
       ? mine.allotted
           .map((qid) => quiz.questions.find((qn) => qn.id === qid))
           .filter((qn): qn is Question => !!qn)

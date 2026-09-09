@@ -65,7 +65,10 @@ interface MarkAttempt {
 }
 
 interface MarkData {
-  quiz: { id: string; slug: string; title: string; phase: string; gradingMode: string; allotMode?: boolean };
+  /** `allotMode` here means "each student sat their own questions" — an
+   *  allotted test or a lucky draw. `luckyMode` narrows it where the copy
+   *  has to say which. */
+  quiz: { id: string; slug: string; title: string; phase: string; gradingMode: string; allotMode?: boolean; luckyMode?: boolean };
   rubric: RubricConfig;
   questions: MarkQuestion[];
   attempts: MarkAttempt[];
@@ -219,6 +222,7 @@ export default function MarkPage() {
    * per-student view leads, because that is the pile as it actually is.
    */
   const allotMode = !!data?.quiz.allotMode;
+  const luckyMode = !!data?.quiz.luckyMode;
   /** The written questions this student was dealt; all of them when not allotted. */
   const questionsFor = useCallback(
     (a: MarkAttempt | undefined): MarkQuestion[] => {
@@ -1070,7 +1074,11 @@ export default function MarkPage() {
               <div className="mt-4 flex items-center justify-between">
                 <h2 className="font-bold text-slate-900">
                   {attemptsFor(question).length} response{attemptsFor(question).length === 1 ? "" : "s"}
-                  {allotMode && <span className="ml-2 text-sm font-medium text-slate-500">dealt this question</span>}
+                  {allotMode && (
+                    <span className="ml-2 text-sm font-medium text-slate-500">
+                      {luckyMode ? "who drew this question" : "dealt this question"}
+                    </span>
+                  )}
                 </h2>
                 <button
                   onClick={saveAllOnQuestion}
@@ -1087,7 +1095,11 @@ export default function MarkPage() {
                 )}
                 {!attemptsFor(question).length && (
                   <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-500">
-                    {allotMode ? "Nobody dealt this question has submitted yet." : "No responses yet."}
+                    {luckyMode
+                      ? "Nobody who drew this question has submitted yet."
+                      : allotMode
+                        ? "Nobody dealt this question has submitted yet."
+                        : "No responses yet."}
                   </p>
                 )}
               </div>
@@ -1147,7 +1159,7 @@ export default function MarkPage() {
                         paper is not the next student's. */}
                     {allotMode && (
                       <p className="mt-0.5 text-xs text-slate-500">
-                        Dealt to {attempt.name} · {qn.points} mark{qn.points === 1 ? "" : "s"}
+                        {luckyMode ? "Drawn by" : "Dealt to"} {attempt.name} · {qn.points} mark{qn.points === 1 ? "" : "s"}
                         {qn.wordLimit ? ` · ${qn.wordLimit}-word limit` : ""}
                       </p>
                     )}

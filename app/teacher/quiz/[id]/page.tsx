@@ -13,6 +13,7 @@ import * as XLSX from "xlsx";
 import QRCode from "qrcode";
 import { correctKeysOf, isChoice, isGraded, isSurvey, splitKeys } from "@/lib/questions";
 import { allotmentProblems, normalizeAllotment } from "@/lib/allot";
+import { luckyRegister, normalizeLuckyConfig, type DrawnHand } from "@/lib/lucky";
 import { semesterLabel } from "@/lib/normalize";
 import PeerReviewPanel from "@/components/PeerReviewPanel";
 import SharePanel from "@/components/SharePanel";
@@ -55,6 +56,8 @@ export default function QuizDetailPage() {
   const router = useRouter();
   const [quiz, setQuiz] = useState<QuizRow | null>(null);
   const [attempts, setAttempts] = useState<AttemptRow[]>([]);
+  /** Lucky draws only: every hand drawn, including the ones not handed in. */
+  const [draws, setDraws] = useState<DrawnHand[]>([]);
   const [error, setError] = useState("");
   const [qr, setQr] = useState("");
   const [showQr, setShowQr] = useState(false);
@@ -75,6 +78,7 @@ export default function QuizDetailPage() {
     const data = await res.json();
     setQuiz(data.quiz);
     setAttempts(data.attempts ?? []);
+    setDraws(data.draws ?? []);
   }, [id, router]);
 
   useEffect(() => {
@@ -130,6 +134,26 @@ export default function QuizDetailPage() {
 
   // The roster is what lets an allotted quiz say who has NOT submitted yet —
   // something no other mode can know.
+  const lucky = !!quiz?.settings.luckyMode;
+  /*
+   * A draw's register is built from every attempt that drew, submitted or not —
+   * see the GET route for why the unsubmitted ones travel here at all. It is
+   * the only place a teacher can see who is out with a question in their hand.
+   */
+  const luckyInfo = useMemo(() => {
+    if (!quiz || !lucky) return null;
+    const stems = new Map(quiz.questions.map((qn, i) => [qn.id, `Q${i + 1}. ${qn.text}`]));
+    const register = luckyRegister(quiz.questions, draws);
+    return {
+      ...register,
+      perStudent: normalizeLuckyConfig(quiz.settings.lucky).perStudent,
+      rows: [...register.draws].reverse().map((d) => ({
+        ...d,
+        stems: d.qids.map((qid) => stems.get(qid) ?? "— question deleted since —"),
+      })),
+    };
+  }, [quiz, draws, lucky]);
+
   const allotted = !!quiz?.settings.allotMode;
   const allotmentInfo = useMemo(() => {
     if (!quiz || !allotted) return null;
@@ -195,6 +219,34 @@ export default function QuizDetailPage() {
     if (!confirm(`Delete "${quiz.title}" and all ${attempts.length} responses? This cannot be undone.`)) return;
     await fetch(`/api/quizzes/${quiz.id}`, { method: "DELETE" });
     router.push("/teacher");
+  }
+
+  /** The draw register as a spreadsheet: who drew what, when, and whether it came back. */
+  function exportDrawRegister() {
+    if (!quiz || !luckyInfo) return;
+    const wide = luckyInfo.perStudent > 1;
+    const data = luckyInfo.rows.map((r) => {
+      const row: Record<string, string> = {
+        Roll: r.roll,
+        Name: r.name,
+        Semester: semesterLabel(r.semester),
+      };
+      if (wide) r.stems.forEach((qn, i) => (row[`Question ${i + 1}`] = qn));
+      else row.Question = r.stems[0] ?? "";
+      row["Drawn at"] = new Date(r.at).toLocaleString();
+      row.Submitted = r.submitted ? "yes" : "no";
+      return row;
+    });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), "Draw");
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(
+        luckyInfo.tally.map((t, i) => ({ "#": i + 1, Question: t.qn.text, "Times drawn": t.drawn }))
+      ),
+      "How often drawn"
+    );
+    XLSX.writeFile(wb, `draw-${(quiz.title || "quiz").replace(/[^\w-]+/g, "-").slice(0, 40)}.xlsx`);
   }
 
   /** The allotment register as a spreadsheet: roll, question(s), submitted. */
@@ -285,7 +337,14 @@ export default function QuizDetailPage() {
                 Allotted{allotmentInfo ? ` · ${semesterLabel(allotmentInfo.semester)} · ${allotmentInfo.rosterSize} on roster` : ""}
               </span>
             )}
-            {quiz.questions.length} questions{allotted ? " in the bank" : ""} · created {new Date(quiz.created_at).toLocaleDateString()}
+            {lucky && (
+              <span className="mr-2 rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-800">
+                Lucky draw
+                {luckyInfo ? ` · ${luckyInfo.perStudent} drawn each · ${luckyInfo.draws.length} drawn so far` : ""}
+              </span>
+            )}
+            {quiz.questions.length} questions{allotted ? " in the bank" : lucky ? " in the pool" : ""} · created{" "}
+            {new Date(quiz.created_at).toLocaleDateString()}
           </p>
           {allotted && !allotmentInfo && (
             <p className="mt-1 text-sm font-medium text-amber-700">
@@ -409,6 +468,130 @@ export default function QuizDetailPage() {
           </div>
         ))}
       </div>
+
+      {luckyInfo && (
+        <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
+          <p className="text-sm text-slate-700">
+            <span className="font-semibold text-slate-900">
+              {luckyInfo.draws.length} student{luckyInfo.draws.length === 1 ? " has" : "s have"} drawn
+            </span>
+            {luckyInfo.outstanding.length > 0 ? (
+              <>
+                {" "}
+                — {luckyInfo.outstanding.length} still holding a question, not handed in.
+              </>
+            ) : luckyInfo.draws.length ? (
+              <> — everyone who drew has submitted. 🎉</>
+            ) : (
+              <> — share the link and the first student to open it starts the draw.</>
+            )}
+          </p>
+          {luckyInfo.undrawn > 0 && luckyInfo.draws.length > 0 && (
+            <p className="mt-1 text-sm text-slate-500">
+              {luckyInfo.undrawn} of {quiz.questions.length} questions have not come up yet.
+            </p>
+          )}
+          {luckyInfo.outstanding.length > 0 && (
+            <details className="mt-1">
+              <summary className="cursor-pointer text-sm font-semibold text-amber-700">
+                Drawn but not submitted — {luckyInfo.outstanding.length}
+              </summary>
+              <p className="mt-1.5 font-mono text-sm text-slate-600">
+                {luckyInfo.outstanding.map((d) => d.roll).join(", ")}
+              </p>
+            </details>
+          )}
+
+          <details className="mt-2">
+            <summary className="cursor-pointer text-sm font-semibold text-slate-700">
+              Who drew what — the draw register
+            </summary>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input
+                value={registerFilter}
+                onChange={(e) => setRegisterFilter(e.target.value)}
+                placeholder="Find a roll number, a name or a question…"
+                className="w-64 rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
+              />
+              <button
+                onClick={exportDrawRegister}
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Export the register (.xlsx)
+              </button>
+            </div>
+            <div className="mt-2 max-h-96 overflow-auto rounded-xl border border-slate-200">
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500">
+                  <tr>
+                    <th className="px-3 py-2">Roll</th>
+                    <th className="px-3 py-2">Name</th>
+                    <th className="px-3 py-2">Question{luckyInfo.perStudent > 1 ? "s" : ""} drawn</th>
+                    <th className="px-3 py-2">Drawn at</th>
+                    <th className="px-3 py-2">Submitted</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {luckyInfo.rows
+                    .filter((r) => {
+                      const needle = registerFilter.trim().toLowerCase();
+                      if (!needle) return true;
+                      return (
+                        r.roll.toLowerCase().includes(needle) ||
+                        r.name.toLowerCase().includes(needle) ||
+                        r.stems.some((q) => q.toLowerCase().includes(needle))
+                      );
+                    })
+                    .map((r) => (
+                      <tr key={`${r.roll}-${r.at}`} className="border-t border-slate-100 align-top">
+                        <td className="px-3 py-2 font-semibold text-slate-900">{r.roll}</td>
+                        <td className="px-3 py-2 text-xs text-slate-700">
+                          {r.name}
+                          <span className="block text-slate-400">{semesterLabel(r.semester)}</span>
+                        </td>
+                        <td className="px-3 py-2 text-xs text-slate-700">
+                          {r.stems.map((qn, i) => (
+                            <p key={i} className="truncate">
+                              {qn}
+                            </p>
+                          ))}
+                        </td>
+                        <td className="px-3 py-2 text-xs whitespace-nowrap text-slate-500">
+                          {new Date(r.at).toLocaleString()}
+                        </td>
+                        <td className="px-3 py-2 text-xs">
+                          {r.submitted ? (
+                            <span className="text-green-700">yes</span>
+                          ) : (
+                            <span className="text-amber-700">holding</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+
+          <details className="mt-2">
+            <summary className="cursor-pointer text-sm font-semibold text-slate-700">
+              How often each question has come up
+            </summary>
+            <ul className="mt-2 space-y-1">
+              {luckyInfo.tally.map((t, i) => (
+                <li key={t.qn.id} className="flex items-baseline gap-2 text-xs">
+                  <span className={`w-16 shrink-0 font-semibold ${t.drawn ? "text-slate-700" : "text-slate-400"}`}>
+                    {t.drawn ? `${t.drawn}×` : "not yet"}
+                  </span>
+                  <span className={`truncate ${t.drawn ? "text-slate-600" : "text-slate-400"}`}>
+                    Q{i + 1}. {t.qn.text}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      )}
 
       {allotmentInfo && (
         <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
@@ -572,8 +755,9 @@ export default function QuizDetailPage() {
                 </p>
               )}
               {quiz.questions
-                // An allotted student only ever sat their own hand; listing the
-                // whole bank with dashes would bury the one answer that exists.
+                // A student dealt or drawn their own hand only ever sat that
+                // hand; listing the whole bank with dashes would bury the one
+                // answer that exists.
                 .filter((qn) => !a.allotted || a.allotted.includes(qn.id))
                 .map((qn) => {
                 const i = quiz.questions.indexOf(qn);

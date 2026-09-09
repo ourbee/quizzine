@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { q } from "@/lib/db";
 import { allotmentProblems, normalizeAllotment } from "@/lib/allot";
+import { dealsOwnQuestions, luckyProblems, normalizeLuckyConfig } from "@/lib/lucky";
 import { currentTeacher } from "@/lib/auth";
 import { planEdit } from "@/lib/edit";
 import { grade } from "@/lib/grade";
@@ -16,7 +17,7 @@ import { bandCriteria, normalizeRubricConfig } from "@/lib/rubric";
 import { validateQuestions } from "@/lib/validate";
 import { buildVocabulary, canonicalizeBatch, findPreset, preferredSpellings, presetTags, countTags } from "@/lib/tags";
 import type { MstState } from "@/lib/mst";
-import type { PerQuestionResult, Question, QuizSettings, RawQuestion } from "@/lib/types";
+import type { PerQuestionResult, Question, QuizSettings, RawQuestion, StudentInfo } from "@/lib/types";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -41,7 +42,34 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
       ORDER BY submitted_at ASC`,
     [id]
   );
-  return NextResponse.json({ quiz, attempts });
+  /*
+   * A lucky draw is the one mode where an unsubmitted attempt is news. Every
+   * other quiz can be read off its submissions, because a student who has not
+   * submitted has left nothing behind worth knowing. Here they have: they hold
+   * a question out of the pool, drawn and theirs, and the teacher cannot see
+   * who is out with what unless the in-progress rows come too.
+   */
+  const settings = (quiz.settings ?? {}) as QuizSettings;
+  const draws = settings.luckyMode
+    ? await q<{ student: StudentInfo; allotted: string[] | null; status: string; started_at: string }>(
+        `SELECT student, allotted, status, started_at FROM attempts
+          WHERE quiz_id = $1 AND allotted IS NOT NULL
+          ORDER BY started_at ASC`,
+        [id]
+      )
+    : undefined;
+  return NextResponse.json({
+    quiz,
+    attempts,
+    draws: draws?.map((d) => ({
+      roll: d.student?.rollNorm ?? "",
+      name: d.student?.name ?? "",
+      semester: d.student?.semester ?? 0,
+      qids: d.allotted ?? [],
+      submitted: d.status === "submitted",
+      at: d.started_at,
+    })),
+  });
 }
 
 /**
@@ -134,6 +162,13 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
 
   const examMode = body.settings?.examMode ?? settingsBefore.examMode ?? false;
   const mstMode = body.settings?.mstMode ?? settingsBefore.mstMode ?? false;
+  // How many questions a student draws is the one thing about a lucky draw the
+  // teacher can still change after publishing — the mode itself is fixed at
+  // creation, like allot mode, because switching it would strand every hand
+  // already drawn.
+  const lucky = settingsBefore.luckyMode
+    ? normalizeLuckyConfig(body.settings?.lucky ?? settingsBefore.lucky)
+    : undefined;
   const rawTimerMode = ["none", "quiz", "question"].includes(body.settings?.timerMode)
     ? body.settings.timerMode
     : (settingsBefore.timerMode ?? "none");
@@ -183,13 +218,15 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
     groupMode,
     groupMin,
     groupMax,
+    lucky,
   };
 
   const preset = body.preset !== undefined ? (findPreset(body.preset)?.id ?? null) : (stored.preset ?? null);
 
-  // Allotted mode is fixed at creation (the spread above carries it), and it
-  // keeps its exclusions on every edit: no groups, no adaptive routing, no peer.
-  if (settings.allotMode) {
+  // Allotted mode and the lucky draw are both fixed at creation (the spread
+  // above carries them), and both keep their exclusions on every edit: no
+  // groups, no adaptive routing, no peer.
+  if (dealsOwnQuestions(settings)) {
     settings.groupMode = false;
     settings.groupMin = undefined;
     settings.groupMax = undefined;
@@ -210,6 +247,15 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
   if (settings.allotMode && stored.accepting && allotmentProblems(allotment, questions).length) {
     closedByEdit = true;
     await q(`UPDATE quizzes SET accepting = false WHERE id = $1`, [id]);
+  }
+  // The same guard for a draw: delete questions until the pool is smaller than
+  // a hand and the next student in would draw a short paper without anyone
+  // being told. Refused outright rather than closed, because unlike a roster
+  // there is nothing for the teacher to go and finish — the fix is here, in
+  // the edit they are making.
+  if (settings.luckyMode && lucky) {
+    const problems = luckyProblems(lucky, questions);
+    if (problems.length) return NextResponse.json({ error: problems[0] }, { status: 400 });
   }
 
   await q(

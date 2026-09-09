@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { q } from "@/lib/db";
 import { grade } from "@/lib/grade";
+import { dealsOwnQuestions } from "@/lib/lucky";
 import { abilityResponses, estimateAbility, normalizeMstConfig, servedQuestions, type MstState } from "@/lib/mst";
 import { isSurvey } from "@/lib/questions";
 import { normalizeTelemetry } from "@/lib/telemetry";
@@ -46,10 +47,11 @@ export async function POST(req: NextRequest) {
   // An adaptive paper is the questions this student was routed through, not the
   // bank they were drawn from: marking, the total and the review all work on it.
   const mstConfig = quiz.settings?.mstMode ? normalizeMstConfig(quiz.settings.mst) : null;
-  // An allotted attempt is marked on the hand this student was dealt, exactly
-  // as an adaptive one is marked on the stages they were routed through.
+  // A student who was dealt or drew their own hand is marked on that hand,
+  // exactly as an adaptive one is marked on the stages they were routed
+  // through — never on the bank the rest of the class was drawn from.
   const dealt =
-    quiz.settings?.allotMode && attempt.allotted?.length
+    dealsOwnQuestions(quiz.settings) && attempt.allotted?.length
       ? attempt.allotted
           .map((qid) => bank.find((qn) => qn.id === qid))
           .filter((qn): qn is Question => !!qn)
