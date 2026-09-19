@@ -11,6 +11,7 @@ import { getTheme } from "@/lib/themes";
 import { NO_SEMESTER, SEMESTER_CHOICES } from "@/lib/normalize";
 import { groupByPassage } from "@/lib/questions";
 import Material from "@/components/Material";
+import RollField from "@/components/RollField";
 import { percentOf, scoreLabel } from "@/lib/score";
 
 interface Band {
@@ -105,28 +106,27 @@ export default function RubricResultPage() {
               Enter the roll number and semester you submitted with.
             </p>
             <form onSubmit={look} className="mt-4 space-y-3">
-              <input
+              <RollField
                 value={roll}
-                onChange={(e) => setRoll(e.target.value.replace(/\D/g, ""))}
-                placeholder="Class roll number"
-                inputMode="numeric"
-                required
-                className="w-full rounded-lg border px-4 py-2.5 bg-white text-slate-900"
-                style={{ borderColor: theme.border }}
+                onChange={setRoll}
+                colours={{ border: theme.border, muted: theme.muted }}
               />
-              <select
-                value={semester}
-                onChange={(e) => setSemester(e.target.value)}
-                required
-                className="w-full rounded-lg border px-3 py-2.5 bg-white text-slate-900"
-                style={{ borderColor: theme.border }}
-              >
-                <option value="">Semester</option>
-                {SEMESTER_CHOICES.map((n) => (
-                  <option key={n} value={n}>Sem {n}</option>
-                ))}
-                <option value={NO_SEMESTER}>Not applicable</option>
-              </select>
+              <label className="block text-sm font-medium" style={{ color: theme.muted }}>
+                Semester
+                <select
+                  value={semester}
+                  onChange={(e) => setSemester(e.target.value)}
+                  required
+                  className="mt-1 w-full rounded-lg border px-3 py-2.5 bg-white text-slate-900"
+                  style={{ borderColor: theme.border }}
+                >
+                  <option value="">Choose your semester</option>
+                  {SEMESTER_CHOICES.map((n) => (
+                    <option key={n} value={n}>Sem {n}</option>
+                  ))}
+                  <option value={NO_SEMESTER}>Not applicable</option>
+                </select>
+              </label>
               {error && <p className="text-sm text-red-600">{error}</p>}
               <button
                 type="submit"

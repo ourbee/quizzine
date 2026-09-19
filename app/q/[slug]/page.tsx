@@ -26,6 +26,7 @@ import Media from "@/components/Media";
 import ExamShell from "@/components/ExamShell";
 import LuckyDraw from "@/components/LuckyDraw";
 import WrittenAnswer from "@/components/WrittenAnswer";
+import RollField from "@/components/RollField";
 import { percentOf } from "@/lib/score";
 
 interface PublicOption { key: string; text: string }
@@ -1023,14 +1024,17 @@ export default function StudentQuizPage() {
               <form onSubmit={start} className="mt-6 space-y-3">
                 {s.groupMode ? (
                   <>
-                    <input
-                      value={groupName}
-                      onChange={(e) => setGroupName(e.target.value)}
-                      placeholder="Group name"
-                      required
-                      className="w-full rounded-lg border px-4 py-2.5 bg-white text-slate-900 focus:outline-none focus:ring-2"
-                      style={{ borderColor: theme.border }}
-                    />
+                    <label className="block text-sm font-medium" style={{ color: theme.muted }}>
+                      Group name
+                      <input
+                        value={groupName}
+                        onChange={(e) => setGroupName(e.target.value)}
+                        placeholder="What your group is called"
+                        required
+                        className="mt-1 w-full rounded-lg border px-4 py-2.5 bg-white text-slate-900 focus:outline-none focus:ring-2"
+                        style={{ borderColor: theme.border }}
+                      />
+                    </label>
                     <div className="flex gap-3">
                       <label className="flex-1 text-sm" style={{ color: theme.muted }}>
                         Members in your group
@@ -1070,32 +1074,35 @@ export default function StudentQuizPage() {
                         </select>
                       </label>
                     </div>
+                    {/* One member to a card, each field on a line of its own:
+                        a name and a roll side by side leave the roll too narrow
+                        to read on a phone. */}
                     {members.map((m, i) => (
-                      <div key={i} className="flex gap-3">
-                        <input
-                          value={m.name}
-                          onChange={(e) =>
-                            setMembers((arr) => arr.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))
-                          }
-                          placeholder={`Member ${i + 1} full name`}
-                          required
-                          className="flex-[2] rounded-lg border px-4 py-2.5 bg-white text-slate-900 focus:outline-none focus:ring-2"
-                          style={{ borderColor: theme.border }}
-                        />
-                        <input
+                      <div
+                        key={i}
+                        className="rounded-lg border p-3 space-y-3"
+                        style={{ borderColor: theme.border }}
+                      >
+                        <label className="block text-sm font-medium" style={{ color: theme.muted }}>
+                          {`Member ${i + 1} full name`}
+                          <input
+                            value={m.name}
+                            onChange={(e) =>
+                              setMembers((arr) => arr.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))
+                            }
+                            placeholder="Full name"
+                            required
+                            className="mt-1 w-full rounded-lg border px-4 py-2.5 bg-white text-slate-900 focus:outline-none focus:ring-2"
+                            style={{ borderColor: theme.border }}
+                          />
+                        </label>
+                        <RollField
                           value={m.roll}
-                          onChange={(e) =>
-                            setMembers((arr) =>
-                              arr.map((x, j) => (j === i ? { ...x, roll: e.target.value.replace(/\D/g, "") } : x))
-                            )
+                          onChange={(v) =>
+                            setMembers((arr) => arr.map((x, j) => (j === i ? { ...x, roll: v } : x)))
                           }
-                          placeholder="Class roll number"
-                          inputMode="numeric"
-                          pattern="[0-9]+"
-                          title="Digits only"
-                          required
-                          className="flex-1 min-w-0 rounded-lg border px-4 py-2.5 bg-white text-slate-900 focus:outline-none focus:ring-2"
-                          style={{ borderColor: theme.border }}
+                          label={`Member ${i + 1} class roll number`}
+                          colours={{ border: theme.border, muted: theme.muted }}
                         />
                       </div>
                     ))}
@@ -1105,61 +1112,64 @@ export default function StudentQuizPage() {
                     {/* An allotted test leads with the roll — it is what finds
                         the question — while an ordinary quiz keeps name first. */}
                     {!quiz.allotted && (
-                      <input
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        placeholder="Full name"
-                        required
-                        className="w-full rounded-lg border px-4 py-2.5 bg-white text-slate-900 focus:outline-none focus:ring-2"
-                        style={{ borderColor: theme.border }}
-                      />
+                      <label className="block text-sm font-medium" style={{ color: theme.muted }}>
+                        Your full name
+                        <input
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          placeholder="Full name"
+                          required
+                          className="mt-1 w-full rounded-lg border px-4 py-2.5 bg-white text-slate-900 focus:outline-none focus:ring-2"
+                          style={{ borderColor: theme.border }}
+                        />
+                      </label>
                     )}
-                    <div className="flex gap-3">
-                      <input
-                        value={roll}
-                        onChange={(e) => setRoll(e.target.value.replace(/\D/g, ""))}
-                        placeholder="Class roll number"
-                        inputMode="numeric"
-                        pattern="[0-9]+"
-                        title="Digits only"
-                        required
-                        autoFocus={!!quiz.allotted}
-                        className="flex-1 rounded-lg border px-4 py-2.5 bg-white text-slate-900 focus:outline-none focus:ring-2"
-                        style={{ borderColor: theme.border }}
-                      />
-                      {quiz.allotted ? (
-                        // The roster fixes the semester — shown, never chosen.
-                        <span
-                          className="flex items-center rounded-lg border px-4 py-2.5 text-sm font-semibold"
-                          style={{ borderColor: theme.border, color: theme.muted }}
-                        >
-                          {quiz.allotSemester !== undefined ? semesterLabel(quiz.allotSemester) : "Semester set by your teacher"}
-                        </span>
-                      ) : (
+                    {/* The roll takes a line to itself; the semester follows. */}
+                    <RollField
+                      value={roll}
+                      onChange={setRoll}
+                      label="Class roll number"
+                      colours={{ border: theme.border, muted: theme.muted }}
+                      autoFocus={!!quiz.allotted}
+                    />
+                    {quiz.allotted ? (
+                      // The roster fixes the semester — shown, never chosen.
+                      <p
+                        className="rounded-lg border px-4 py-2.5 text-sm font-semibold"
+                        style={{ borderColor: theme.border, color: theme.muted }}
+                      >
+                        {quiz.allotSemester !== undefined ? semesterLabel(quiz.allotSemester) : "Semester set by your teacher"}
+                      </p>
+                    ) : (
+                      <label className="block text-sm font-medium" style={{ color: theme.muted }}>
+                        Semester
                         <select
                           value={semester}
                           onChange={(e) => setSemester(e.target.value)}
                           required
-                          className="rounded-lg border px-3 py-2.5 bg-white text-slate-900"
+                          className="mt-1 w-full rounded-lg border px-3 py-2.5 bg-white text-slate-900"
                           style={{ borderColor: theme.border }}
                         >
-                          <option value="">Semester</option>
+                          <option value="">Choose your semester</option>
                           {SEMESTER_CHOICES.map((n) => (
                             <option key={n} value={n}>Sem {n}</option>
                           ))}
                           <option value={NO_SEMESTER}>Not applicable</option>
                         </select>
-                      )}
-                    </div>
+                      </label>
+                    )}
                     {quiz.allotted && (
-                      <input
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        placeholder="Full name"
-                        required
-                        className="w-full rounded-lg border px-4 py-2.5 bg-white text-slate-900 focus:outline-none focus:ring-2"
-                        style={{ borderColor: theme.border }}
-                      />
+                      <label className="block text-sm font-medium" style={{ color: theme.muted }}>
+                        Your full name
+                        <input
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          placeholder="Full name"
+                          required
+                          className="mt-1 w-full rounded-lg border px-4 py-2.5 bg-white text-slate-900 focus:outline-none focus:ring-2"
+                          style={{ borderColor: theme.border }}
+                        />
+                      </label>
                     )}
                   </>
                 )}

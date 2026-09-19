@@ -14,6 +14,7 @@ import { DESCRIPTORS, descriptorStep, descriptorValue } from "@/lib/rubric";
 import type { PeerCriterion, QuestionFeedback } from "@/lib/peer";
 import type { ReviewPayload } from "@/lib/types";
 import Material from "@/components/Material";
+import RollField from "@/components/RollField";
 import { percentOf, percentSuffix } from "@/lib/score";
 
 interface Feedback {
@@ -207,28 +208,27 @@ export default function PeerReviewPage() {
               responses to mark. You will not be told whose work it is, and they will not be told who marked it.
             </p>
             <form onSubmit={signIn} className="mt-5 space-y-3">
-              <input
+              <RollField
                 value={roll}
-                onChange={(e) => setRoll(e.target.value.replace(/\D/g, ""))}
-                placeholder="Class roll number"
-                inputMode="numeric"
-                required
-                className="w-full rounded-lg border bg-white px-4 py-2.5 text-slate-900 focus:outline-none focus:ring-2"
-                style={{ borderColor: theme.border }}
+                onChange={setRoll}
+                colours={{ border: theme.border, muted: theme.muted }}
               />
-              <select
-                value={semester}
-                onChange={(e) => setSemester(e.target.value)}
-                required
-                className="w-full rounded-lg border bg-white px-3 py-2.5 text-slate-900"
-                style={{ borderColor: theme.border }}
-              >
-                <option value="">Semester</option>
-                {SEMESTER_CHOICES.map((n) => (
-                  <option key={n} value={n}>Sem {n}</option>
-                ))}
-                <option value={NO_SEMESTER}>Not applicable</option>
-              </select>
+              <label className="block text-sm font-medium" style={{ color: theme.muted }}>
+                Semester
+                <select
+                  value={semester}
+                  onChange={(e) => setSemester(e.target.value)}
+                  required
+                  className="mt-1 w-full rounded-lg border bg-white px-3 py-2.5 text-slate-900"
+                  style={{ borderColor: theme.border }}
+                >
+                  <option value="">Choose your semester</option>
+                  {SEMESTER_CHOICES.map((n) => (
+                    <option key={n} value={n}>Sem {n}</option>
+                  ))}
+                  <option value={NO_SEMESTER}>Not applicable</option>
+                </select>
+              </label>
               {error && <p className="text-sm text-red-600">{error}</p>}
               <button type="submit" disabled={busy} className="w-full rounded-lg py-3 font-semibold disabled:opacity-50" style={accentBtn}>
                 {busy ? "Checking…" : "Open my reviews"}
