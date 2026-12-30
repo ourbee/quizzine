@@ -7,6 +7,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import JumpNav from "@/components/JumpNav";
+import SuiteLink from "@/components/SuiteLink";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -60,6 +61,7 @@ export default function RootLayout({
         {/* Every long screen gets a lift; it hides itself on the short ones. */}
         <JumpNav />
         <footer className="no-print text-center text-xs text-slate-500 py-4 border-t border-slate-200 bg-white/70">
+          <SuiteLink />
           <p>
             Created by{" "}
             <a
